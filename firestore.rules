@@ -1,0 +1,1281 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Authoritative system_admin document created MANUALLY from Firebase Console.
+    // Clients can NEVER create, update, delete, or list /systemAdmins.
+    function systemAdminPath() {
+      return /databases/$(database)/documents/systemAdmins/$(request.auth.uid);
+    }
+
+    function isSystemAdminByDoc() {
+      return isSignedIn()
+        && exists(systemAdminPath())
+        && get(systemAdminPath()).data.isActive == true
+        && get(systemAdminPath()).data.role == 'system_admin';
+    }
+
+    // Also accepts Firebase Auth Custom Claims if project is later upgraded to Admin SDK.
+    function hasSystemAdminClaim() {
+      return isSignedIn() && (
+        request.auth.token.role == 'system_admin'
+        || request.auth.token.admin == true
+      );
+    }
+
+    function isAuthorizedSystemAdmin() {
+      return isSystemAdminByDoc() || hasSystemAdminClaim();
+    }
+
+    function staffPath(centerId) {
+      return /databases/$(database)/documents/centers/$(centerId)/users/$(request.auth.uid);
+    }
+
+    function hasStaffProfile(centerId) {
+      return isSignedIn() && exists(staffPath(centerId));
+    }
+
+    function staffData(centerId) {
+      return get(staffPath(centerId)).data;
+    }
+
+    function isActiveStaff(centerId) {
+      return isAuthorizedSystemAdmin() || (hasStaffProfile(centerId) && staffData(centerId).isActive == true);
+    }
+
+    function hasRole(centerId, roles) {
+      return (isAuthorizedSystemAdmin() && 'system_admin' in roles)
+        || (hasStaffProfile(centerId) && staffData(centerId).isActive == true && staffData(centerId).role in roles);
+    }
+
+    function isSystemAdmin(centerId) {
+      return hasRole(centerId, ['system_admin']);
+    }
+
+    function isManagement(centerId) {
+      return hasRole(centerId, ['system_admin', 'branch_manager']);
+    }
+
+    function isMedicalRole(centerId) {
+      return hasRole(centerId, ['system_admin', 'doctor', 'specialist']);
+    }
+
+    function isInventoryRole(centerId) {
+      return hasRole(centerId, ['system_admin', 'branch_manager', 'inventory']);
+    }
+
+    function inSameBranch(centerId, branchId) {
+      return isSystemAdmin(centerId) || (
+        hasStaffProfile(centerId)
+        && staffData(centerId).isActive == true
+        && (staffData(centerId).branchId == branchId ||
+            (staffData(centerId).branchIds is list && branchId in staffData(centerId).branchIds))
+      );
+    }
+
+    function preservesBranchOrAdmin(centerId) {
+      return isSystemAdmin(centerId) || incoming().branchId == existing().branchId;
+    }
+
+    function isValidPhone(phone) {
+      return phone is string && phone.size() >= 8 && phone.size() <= 20;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidBaseRecord(data, centerId) {
+      return data.centerId == centerId
+        && isValidId(data.branchId)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && data.createdBy == request.auth.uid;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidCenter(data) {
+      return data.keys().hasAll(['name', 'environment', 'currency', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['name', 'environment', 'currency', 'timezone', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.environment in ['production', 'sandbox']
+        && data.currency == 'EGP'
+        && isValidOptionalString(data, 'timezone', 64)
+        && data.isActive is bool
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidSettings(data, centerId) {
+      return data.keys().hasAll(['centerId', 'centerName', 'currency', 'slotDurationMin', 'workDayStart', 'workDayEnd', 'idleTimeoutMin', 'enforce2FAForManagers', 'enforceBranchIsolation', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'centerName', 'taxId', 'licenseNo', 'currency', 'slotDurationMin', 'workDayStart', 'workDayEnd', 'idleTimeoutMin', 'enforce2FAForManagers', 'enforceBranchIsolation', 'whatsappSenderName', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && data.centerName is string && data.centerName.size() >= 2 && data.centerName.size() <= 120
+        && isValidOptionalString(data, 'taxId', 40)
+        && isValidOptionalString(data, 'licenseNo', 60)
+        && data.currency == 'EGP'
+        && data.slotDurationMin in [15, 30, 45, 60]
+        && data.workDayStart is string && data.workDayStart.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && data.workDayEnd is string && data.workDayEnd.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && data.idleTimeoutMin is int && data.idleTimeoutMin >= 1 && data.idleTimeoutMin <= 120
+        && data.enforce2FAForManagers is bool
+        && data.enforceBranchIsolation is bool
+        && isValidOptionalString(data, 'whatsappSenderName', 80)
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidBranch(data, centerId) {
+      return data.keys().hasAll(['centerId', 'name', 'code', 'city', 'phone', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'name', 'code', 'city', 'address', 'phone', 'hours', 'roomsCount', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 20
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && isValidOptionalString(data, 'address', 240)
+        && isValidPhone(data.phone)
+        && isValidOptionalString(data, 'hours', 120)
+        && (!('roomsCount' in data) || (data.roomsCount is int && data.roomsCount >= 0 && data.roomsCount <= 200))
+        && data.isActive is bool
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidStaffUser(data, centerId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'fullName', 'email', 'role', 'twoFactorEnabled', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'branchIds', 'uid', 'fullName', 'email', 'phone', 'role', 'specialty', 'licenseNo', 'twoFactorEnabled', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && (!('branchIds' in data) || (data.branchIds is list && data.branchIds.size() <= 20))
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && isValidOptionalString(data, 'phone', 20)
+        && data.role in ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist', 'inventory']
+        && isValidOptionalString(data, 'specialty', 100)
+        && isValidOptionalString(data, 'licenseNo', 60)
+        && isValidOptionalString(data, 'uid', 128)
+        && data.twoFactorEnabled is bool
+        && data.isActive is bool
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidPatient(data, centerId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'fileNo', 'fullName', 'phone', 'gender', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'fileNo', 'fullName', 'phone', 'secondaryPhone', 'nationalIdLast4', 'gender', 'birthDate', 'city', 'source', 'emergencyName', 'emergencyPhone', 'notes', 'status', 'mergedIntoId', 'hasActiveContraindication', 'hasSignedPrivacyConsent', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && data.fileNo is string && data.fileNo.size() >= 3 && data.fileNo.size() <= 32
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.phone is string && data.phone.matches('^\\+201[0125][0-9]{8}$')
+        && isValidOptionalString(data, 'secondaryPhone', 20)
+        && isValidOptionalString(data, 'nationalIdLast4', 4)
+        && data.gender in ['female', 'male']
+        && isValidOptionalString(data, 'birthDate', 12)
+        && isValidOptionalString(data, 'city', 80)
+        && isValidOptionalString(data, 'source', 60)
+        && isValidOptionalString(data, 'emergencyName', 120)
+        && isValidOptionalString(data, 'emergencyPhone', 20)
+        && isValidOptionalString(data, 'notes', 1000)
+        && data.status in ['active', 'merged', 'archived']
+        && isValidOptionalString(data, 'mergedIntoId', 128)
+        && (!('hasActiveContraindication' in data) || data.hasActiveContraindication is bool)
+        && (!('hasSignedPrivacyConsent' in data) || data.hasSignedPrivacyConsent is bool)
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidMedicalProfile(data, centerId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'patientId', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'patientId', 'bloodType', 'chronicConditions', 'surgeries', 'allergies', 'familyHistory', 'lifestyleNotes', 'chiefComplaint', 'heightCm', 'currentWeightKg', 'targetWeightKg', 'medications', 'contraindications', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && isValidId(data.patientId)
+        && isValidOptionalString(data, 'bloodType', 8)
+        && (!('chronicConditions' in data) || (data.chronicConditions is list && data.chronicConditions.size() <= 40))
+        && (!('surgeries' in data) || (data.surgeries is list && data.surgeries.size() <= 40))
+        && (!('allergies' in data) || (data.allergies is list && data.allergies.size() <= 40))
+        && isValidOptionalString(data, 'familyHistory', 1000)
+        && isValidOptionalString(data, 'lifestyleNotes', 1000)
+        && isValidOptionalString(data, 'chiefComplaint', 1000)
+        && (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 50 && data.heightCm <= 250))
+        && (!('currentWeightKg' in data) || (data.currentWeightKg is number && data.currentWeightKg >= 20 && data.currentWeightKg <= 400))
+        && (!('targetWeightKg' in data) || (data.targetWeightKg is number && data.targetWeightKg >= 20 && data.targetWeightKg <= 400))
+        && (!('medications' in data) || (data.medications is list && data.medications.size() <= 80))
+        && (!('contraindications' in data) || (data.contraindications is list && data.contraindications.size() <= 60))
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidConsent(data, centerId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'patientId', 'templateKey', 'title', 'signerName', 'signatureHash', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'patientId', 'templateKey', 'title', 'bodyText', 'signerName', 'signerRelation', 'signatureDataUrl', 'signatureHash', 'signedAt', 'witnessName', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && isValidId(data.patientId)
+        && data.templateKey in ['privacy', 'slimming', 'physio', 'devices', 'injections']
+        && data.title is string && data.title.size() <= 160
+        && isValidOptionalString(data, 'bodyText', 4000)
+        && data.signerName is string && data.signerName.size() >= 2 && data.signerName.size() <= 120
+        && (!('signerRelation' in data) || data.signerRelation in ['self', 'guardian', 'spouse'])
+        && isValidOptionalString(data, 'signatureDataUrl', 250000)
+        && data.signatureHash is string && data.signatureHash.size() >= 8 && data.signatureHash.size() <= 128
+        && isValidOptionalString(data, 'witnessName', 120)
+        && data.status in ['signed', 'revoked']
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidAppointment(data, centerId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'patientId', 'serviceCategory', 'date', 'startTime', 'durationMin', 'pricePiasters', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'patientId', 'patientName', 'serviceId', 'serviceName', 'serviceCategory', 'staffId', 'staffName', 'roomName', 'deviceName', 'date', 'startTime', 'durationMin', 'pricePiasters', 'status', 'checkedInAt', 'checkedInMethod', 'lockIds', 'notes', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && isValidId(data.patientId)
+        && isValidOptionalString(data, 'patientName', 120)
+        && isValidOptionalString(data, 'serviceId', 128)
+        && isValidOptionalString(data, 'serviceName', 120)
+        && data.serviceCategory in ['nutrition', 'physio', 'devices']
+        && isValidOptionalString(data, 'staffId', 128)
+        && isValidOptionalString(data, 'staffName', 120)
+        && isValidOptionalString(data, 'roomName', 60)
+        && isValidOptionalString(data, 'deviceName', 80)
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.startTime is string && data.startTime.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && data.durationMin is int && data.durationMin >= 10 && data.durationMin <= 240
+        && data.pricePiasters is int && data.pricePiasters >= 0 && data.pricePiasters <= 100000000
+        && data.status in ['booked', 'arrived', 'in_session', 'completed', 'cancelled', 'no_show']
+        && isValidOptionalString(data, 'checkedInAt', 40)
+        && (!('checkedInMethod' in data) || data.checkedInMethod in ['manual', 'qr'])
+        && (!('lockIds' in data) || (data.lockIds is list && data.lockIds.size() <= 200))
+        && isValidOptionalString(data, 'notes', 500)
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidBookingLock(data, centerId, lockId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'appointmentId', 'resourceType', 'resourceKey', 'date', 'slot', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'appointmentId', 'resourceType', 'resourceKey', 'date', 'slot', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && lockId.matches('^(staff|room|device|patient)_[0-9]{8}_[0-2][0-9][0-5][0-9]_[a-f0-9]{16}$')
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && isValidId(data.appointmentId)
+        && data.resourceType in ['staff', 'room', 'device', 'patient']
+        && data.resourceKey is string && data.resourceKey.matches('^[a-f0-9]{16}$')
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.slot is string && data.slot.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && data.status in ['locked', 'released']
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidLead(data, centerId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'fullName', 'phone', 'gender', 'source', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'fullName', 'phone', 'gender', 'source', 'interestedService', 'status', 'followUpDate', 'notes', 'convertedPatientId', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.phone is string && data.phone.matches('^\\+201[0125][0-9]{8}$')
+        && data.gender in ['female', 'male']
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 60
+        && isValidOptionalString(data, 'interestedService', 120)
+        && data.status in ['new', 'contacted', 'interested', 'booked', 'converted', 'lost']
+        && isValidOptionalString(data, 'followUpDate', 12)
+        && isValidOptionalString(data, 'notes', 600)
+        && isValidOptionalString(data, 'convertedPatientId', 128)
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidWaitlistEntry(data, centerId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'patientId', 'serviceId', 'preferredDate', 'priority', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'patientId', 'patientName', 'phone', 'serviceId', 'serviceName', 'preferredDate', 'preferredTimeWindow', 'preferredStaffId', 'priority', 'status', 'notes', 'bookedAppointmentId', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && isValidId(data.patientId)
+        && isValidOptionalString(data, 'patientName', 120)
+        && isValidOptionalString(data, 'phone', 20)
+        && data.serviceId is string && data.serviceId.size() >= 1 && data.serviceId.size() <= 128
+        && isValidOptionalString(data, 'serviceName', 120)
+        && data.preferredDate is string && data.preferredDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isValidOptionalString(data, 'preferredTimeWindow', 40)
+        && isValidOptionalString(data, 'preferredStaffId', 128)
+        && data.priority in ['normal', 'high']
+        && data.status in ['waiting', 'notified', 'booked', 'cancelled']
+        && isValidOptionalString(data, 'notes', 400)
+        && isValidOptionalString(data, 'bookedAppointmentId', 128)
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidPatientCard(data, centerId) {
+      return data.keys().hasAll(['centerId', 'branchId', 'patientId', 'patientName', 'fileNo', 'token', 'tokenHash', 'status', 'issuedAt', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'patientId', 'patientName', 'fileNo', 'token', 'tokenHash', 'status', 'issuedAt', 'revokedAt', 'revokedBy', 'revokeReason', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.centerId == centerId
+        && isValidId(data.branchId)
+        && isValidId(data.patientId)
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.fileNo is string && data.fileNo.size() >= 3 && data.fileNo.size() <= 32
+        && data.token is string && data.token.matches('^itq_card_[a-f0-9]{24}$')
+        && data.tokenHash is string && data.tokenHash.size() >= 16 && data.tokenHash.size() <= 128
+        && data.status in ['active', 'revoked']
+        && isValidOptionalString(data, 'issuedAt', 40)
+        && isValidOptionalString(data, 'revokedAt', 40)
+        && isValidOptionalString(data, 'revokedBy', 128)
+        && isValidOptionalString(data, 'revokeReason', 200)
+        && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidAuditLog(data, centerId) {
+      return data.keys().hasAll(['centerId', 'actorUid', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'actorUid', 'actorName', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
+        && data.centerId == centerId
+        && data.actorUid == request.auth.uid
+        && isValidOptionalString(data, 'branchId', 128)
+        && isValidOptionalString(data, 'actorName', 120)
+        && data.actorRole is string && data.actorRole.size() <= 40
+        && data.action is string && data.action.size() <= 80
+        && data.entityType is string && data.entityType.size() <= 60
+        && data.entityId is string && data.entityId.size() <= 128
+        && data.summary is string && data.summary.size() <= 500
+        && data.createdAt == request.time;
+    }
+
+    // ---------- Console-Only System Admin Role Docs (NEVER writable by clients) ----------
+    match /systemAdmins/{adminUid} {
+      // User may read ONLY their own role document so the app can verify admin status.
+      allow get: if isSignedIn() && request.auth.uid == adminUid;
+      allow list: if false;
+      // Only manageable manually via Firebase Console (or Admin SDK on an upgraded project).
+      allow create, update, delete: if false;
+    }
+
+    // ---------- Server-Only 2FA Secrets Guard (zero client read/write ever) ----------
+    match /twoFactorSecrets/{doc=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Center Tenant Root ----------
+    match /centers/{centerId} {
+      allow get: if isValidId(centerId) && isActiveStaff(centerId);
+      allow list: if false;
+      allow create: if isValidId(centerId)
+        && isAuthorizedSystemAdmin()
+        && isValidCenter(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(centerId)
+        && isValidCenter(incoming())
+        && isSystemAdmin(centerId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+
+      // 1. Branches
+      match /branches/{branchDocId} {
+        allow get: if isValidId(centerId) && isValidId(branchDocId) && isActiveStaff(centerId);
+        allow list: if isValidId(centerId) && isActiveStaff(centerId);
+        allow create: if isValidId(centerId)
+          && isValidId(branchDocId)
+          && isSystemAdmin(centerId)
+          && isValidBranch(incoming(), centerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(branchDocId)
+          && isValidBranch(incoming(), centerId)
+          && isSystemAdmin(centerId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 2. Staff Users (authoritative RBAC source; only system_admin may create/edit roles)
+      match /users/{userDocId} {
+        allow get: if isValidId(centerId) && isValidId(userDocId) && (
+          isSystemAdmin(centerId)
+          || (isSignedIn() && request.auth.uid == userDocId)
+          || (isManagement(centerId) && inSameBranch(centerId, existing().branchId))
+        );
+        allow list: if isValidId(centerId) && (
+          isSystemAdmin(centerId)
+          || (isManagement(centerId) && inSameBranch(centerId, resource.data.branchId))
+        );
+        allow create: if isValidId(centerId)
+          && isValidId(userDocId)
+          && isSystemAdmin(centerId)
+          && isValidStaffUser(incoming(), centerId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(userDocId)
+          && isValidStaffUser(incoming(), centerId)
+          && isSystemAdmin(centerId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 3. Patients (no hard delete; soft merge only; branch-locked updates for non-admins)
+      match /patients/{patientId} {
+        allow get: if isValidId(centerId) && isValidId(patientId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId))
+        );
+        allow list: if isValidId(centerId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, resource.data.branchId))
+        );
+        allow create: if isValidId(centerId)
+          && isValidId(patientId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && isValidPatient(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(patientId)
+          && isValidPatient(incoming(), centerId)
+          && preservesBranchOrAdmin(centerId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && (
+            isSystemAdmin(centerId)
+            || (hasRole(centerId, ['branch_manager', 'reception', 'doctor']) && inSameBranch(centerId, existing().branchId))
+            || (hasRole(centerId, ['specialist']) && inSameBranch(centerId, existing().branchId)
+                && incoming().diff(existing()).affectedKeys().hasOnly(['hasActiveContraindication', 'hasSignedPrivacyConsent', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+
+      // 4. Medical Profiles (doctor, specialist, system_admin ONLY)
+      match /medicalProfiles/{profileId} {
+        allow get: if isValidId(centerId) && isValidId(profileId) && isMedicalRole(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId) && isMedicalRole(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId)
+          && isValidId(profileId)
+          && isMedicalRole(centerId)
+          && isValidMedicalProfile(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(profileId)
+          && isValidMedicalProfile(incoming(), centerId)
+          && isMedicalRole(centerId)
+          && inSameBranch(centerId, existing().branchId)
+          && preservesBranchOrAdmin(centerId)
+          && incoming().patientId == existing().patientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 5. Consents (immutable body/signature once signed; branch-isolated revoke; no hard delete)
+      match /consents/{consentId} {
+        allow get: if isValidId(centerId) && isValidId(consentId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId))
+        );
+        allow list: if isValidId(centerId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, resource.data.branchId))
+        );
+        allow create: if isValidId(centerId)
+          && isValidId(consentId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
+          && isValidConsent(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(consentId)
+          && isValidConsent(incoming(), centerId)
+          && inSameBranch(centerId, existing().branchId)
+          && existing().status == 'signed'
+          && incoming().updatedAt == request.time
+          && (
+            (isManagement(centerId)
+              && incoming().status == 'revoked'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            || (hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+                && incoming().diff(existing()).affectedKeys().hasOnly(['patientId', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+
+      // 6. Appointments
+      match /appointments/{appointmentId} {
+        allow get: if isValidId(centerId) && isValidId(appointmentId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId))
+        );
+        allow list: if isValidId(centerId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, resource.data.branchId))
+        );
+        allow create: if isValidId(centerId)
+          && isValidId(appointmentId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && isValidAppointment(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(appointmentId)
+          && isValidAppointment(incoming(), centerId)
+          && preservesBranchOrAdmin(centerId)
+          && (isSystemAdmin(centerId) || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId)))
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 6b. Leads (Phase 2A — CRM pipeline; no hard delete; inventory denied)
+      match /leads/{leadId} {
+        allow get: if isValidId(centerId) && isValidId(leadId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor']) && inSameBranch(centerId, existing().branchId))
+        );
+        allow list: if isValidId(centerId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor']) && inSameBranch(centerId, resource.data.branchId))
+        );
+        allow create: if isValidId(centerId)
+          && isValidId(leadId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && isValidLead(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(leadId)
+          && isValidLead(incoming(), centerId)
+          && preservesBranchOrAdmin(centerId)
+          && (isSystemAdmin(centerId) || (hasRole(centerId, ['branch_manager', 'reception', 'doctor']) && inSameBranch(centerId, existing().branchId)))
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 6c. Waitlist (Phase 2A — no hard delete; inventory denied)
+      match /waitlist/{entryId} {
+        allow get: if isValidId(centerId) && isValidId(entryId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId))
+        );
+        allow list: if isValidId(centerId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, resource.data.branchId))
+        );
+        allow create: if isValidId(centerId)
+          && isValidId(entryId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && isValidWaitlistEntry(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(entryId)
+          && isValidWaitlistEntry(incoming(), centerId)
+          && preservesBranchOrAdmin(centerId)
+          && (isSystemAdmin(centerId) || (hasRole(centerId, ['branch_manager', 'reception', 'doctor']) && inSameBranch(centerId, existing().branchId)))
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 6d. Patient QR Cards (Phase 2A — opaque revocable token, zero PII, no hard delete, inventory denied)
+      match /patientCards/{cardId} {
+        allow get: if isValidId(centerId) && isValidId(cardId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId))
+        );
+        allow list: if isValidId(centerId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, resource.data.branchId))
+        );
+        allow create: if isValidId(centerId)
+          && isValidId(cardId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && isValidPatientCard(incoming(), centerId)
+          && incoming().status == 'active'
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && isValidId(cardId)
+          && isValidPatientCard(incoming(), centerId)
+          && inSameBranch(centerId, existing().branchId)
+          && existing().status == 'active'
+          && incoming().token == existing().token
+          && incoming().tokenHash == existing().tokenHash
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && (
+            (hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+              && incoming().status == 'revoked'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedAt', 'revokedBy', 'revokeReason', 'updatedAt']))
+            || (hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+                && incoming().diff(existing()).affectedKeys().hasOnly(['patientId', 'patientName', 'fileNo', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+
+      // 6e. Atomic Slot Locks (zero PII; deterministic 5-min bucket IDs prevent concurrent & partial overlap bookings)
+      match /bookingLocks/{lockId} {
+        // Active non-inventory staff may GET exact deterministic lock IDs (zero PII inside).
+        // Listing is forbidden so locks cannot be enumerated across branches.
+        allow get: if isValidId(centerId)
+          && isValidId(lockId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist']);
+        allow list: if false;
+        allow create: if isValidId(centerId)
+          && isValidId(lockId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && isValidBookingLock(incoming(), centerId, lockId)
+          && incoming().status == 'locked'
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        // An active ('locked') lock can NEVER be hijacked — only released by the owning branch (or admin),
+        // or re-acquired once released while keeping resource identity immutable.
+        allow update: if isValidId(centerId)
+          && isValidId(lockId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && isValidBookingLock(incoming(), centerId, lockId)
+          && incoming().resourceType == existing().resourceType
+          && incoming().resourceKey == existing().resourceKey
+          && incoming().date == existing().date
+          && incoming().slot == existing().slot
+          && incoming().updatedAt == request.time
+          && (
+            (existing().status == 'locked'
+              && incoming().status == 'released'
+              && (isSystemAdmin(centerId) || inSameBranch(centerId, existing().branchId))
+              && incoming().appointmentId == existing().appointmentId
+              && incoming().branchId == existing().branchId
+              && incoming().createdAt == existing().createdAt
+              && incoming().createdBy == existing().createdBy)
+            || (existing().status == 'released'
+                && incoming().status == 'locked'
+                && inSameBranch(centerId, incoming().branchId)
+                && incoming().createdBy == request.auth.uid)
+          );
+        // Ephemeral lock docs may be deleted on cancellation/no_show by booking roles in the same branch (or admin).
+        allow delete: if isValidId(centerId)
+          && isValidId(lockId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && (isSystemAdmin(centerId) || inSameBranch(centerId, existing().branchId));
+      }
+
+      // 7. Immutable Audit Log (branch-isolated reads for branch_manager)
+      match /auditLog/{logId} {
+        allow get: if isValidId(centerId) && isValidId(logId) && isManagement(centerId)
+          && (isSystemAdmin(centerId) || inSameBranch(centerId, existing().branchId));
+        allow list: if isValidId(centerId) && isManagement(centerId)
+          && (isSystemAdmin(centerId) || inSameBranch(centerId, resource.data.branchId));
+        allow create: if isValidId(centerId) && isValidId(logId) && isActiveStaff(centerId) && isValidAuditLog(incoming(), centerId);
+        allow update, delete: if false;
+      }
+
+      // 8. Error Log (append-only)
+      match /errorLog/{errId} {
+        allow get, list: if isValidId(centerId) && isSystemAdmin(centerId);
+        allow create: if isValidId(centerId) && isValidId(errId) && isActiveStaff(centerId) && incoming().centerId == centerId && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // 9. Settings
+      match /settings/{settingId} {
+        allow get: if isValidId(centerId) && isValidId(settingId) && isActiveStaff(centerId);
+        allow list: if isValidId(centerId) && isActiveStaff(centerId);
+        allow create: if isValidId(centerId)
+          && isValidId(settingId)
+          && isSystemAdmin(centerId)
+          && isValidSettings(incoming(), centerId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(centerId)
+          && isValidId(settingId)
+          && isValidSettings(incoming(), centerId)
+          && isSystemAdmin(centerId)
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 10. Medical Sub-Collections (Phase 2 — doctor, specialist, system_admin ONLY; no hard delete)
+      match /{medCol}/{docId} {
+        allow get: if isValidId(centerId) && isValidId(docId)
+          && medCol in ['visits', 'labResults', 'measurements', 'physioAssessments', 'dietPlans', 'exercisePlans']
+          && isMedicalRole(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && medCol in ['visits', 'labResults', 'measurements', 'physioAssessments', 'dietPlans', 'exercisePlans']
+          && isMedicalRole(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(docId)
+          && medCol in ['visits', 'labResults', 'measurements', 'physioAssessments', 'dietPlans', 'exercisePlans']
+          && isMedicalRole(centerId) && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId);
+        allow update: if isValidId(centerId) && isValidId(docId)
+          && medCol in ['visits', 'labResults', 'measurements', 'physioAssessments', 'dietPlans', 'exercisePlans']
+          && isMedicalRole(centerId) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 10b. Prescriptions (Mounjaro & medical prescriptions — DOCTOR & SYSTEM_ADMIN WRITE ONLY; no hard delete)
+      match /prescriptions/{rxId} {
+        allow get: if isValidId(centerId) && isValidId(rxId)
+          && isMedicalRole(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isMedicalRole(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(rxId)
+          && hasRole(centerId, ['system_admin', 'doctor'])
+          && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().patientId is string && isValidId(incoming().patientId)
+          && incoming().medicationName is string && incoming().medicationName.size() >= 2 && incoming().medicationName.size() <= 120
+          && incoming().doseText is string && incoming().doseText.size() >= 1 && incoming().doseText.size() <= 80
+          && incoming().contraindicationConfirmed == true
+          && incoming().status in ['active', 'paused', 'completed', 'stopped'];
+        allow update: if isValidId(centerId) && isValidId(rxId)
+          && hasRole(centerId, ['system_admin', 'doctor'])
+          && inSameBranch(centerId, existing().branchId)
+          && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId
+          && incoming().patientId == existing().patientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && incoming().status in ['active', 'paused', 'completed', 'stopped'];
+        allow delete: if false;
+      }
+
+      // 10c. Injections (Mounjaro dispensing — DOCTOR & SYSTEM_ADMIN ONLY; blocks expired batches; no hard delete)
+      match /injections/{injId} {
+        allow get: if isValidId(centerId) && isValidId(injId)
+          && isMedicalRole(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isMedicalRole(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(injId)
+          && hasRole(centerId, ['system_admin', 'doctor'])
+          && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().patientId is string && isValidId(incoming().patientId)
+          && incoming().prescriptionId is string && isValidId(incoming().prescriptionId)
+          && incoming().doseText is string && incoming().doseText.size() >= 1 && incoming().doseText.size() <= 80
+          && incoming().batchNumber is string && incoming().batchNumber.size() >= 2 && incoming().batchNumber.size() <= 80
+          && incoming().injectionDate is string && incoming().injectionDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && incoming().expiryDate is string && incoming().expiryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && incoming().expiryDate >= incoming().injectionDate;
+        // Doctors may update side-effect logs without changing dose, batch, expiryDate, or prescriptionId
+        allow update: if isValidId(centerId) && isValidId(injId)
+          && hasRole(centerId, ['system_admin', 'doctor'])
+          && inSameBranch(centerId, existing().branchId)
+          && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId
+          && incoming().patientId == existing().patientId
+          && incoming().prescriptionId == existing().prescriptionId
+          && incoming().doseText == existing().doseText
+          && incoming().batchNumber == existing().batchNumber
+          && incoming().expiryDate == existing().expiryDate
+          && incoming().injectionDate == existing().injectionDate
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 10d. Package Templates (catalog — read for non-inventory staff; write for management only; no hard delete)
+      match /packageTemplates/{tplId} {
+        allow get, list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist']);
+        allow create: if isValidId(centerId) && isValidId(tplId)
+          && isManagement(centerId)
+          && isValidBaseRecord(incoming(), centerId)
+          && incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 120
+          && incoming().totalSessions is int && incoming().totalSessions >= 1 && incoming().totalSessions <= 200
+          && incoming().validityDays is int && incoming().validityDays >= 7 && incoming().validityDays <= 730
+          && incoming().pricePiasters is int && incoming().pricePiasters >= 0;
+        allow update: if isValidId(centerId) && isValidId(tplId)
+          && isManagement(centerId)
+          && incoming().centerId == centerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      // 10e. Patient Packages (branch-isolated; transfer between branches by management only; inventory denied; no hard delete)
+      match /patientPackages/{pkgId} {
+        allow get: if isValidId(centerId) && isValidId(pkgId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
+          && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
+          && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(pkgId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+          && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().remainingSessions is int && incoming().remainingSessions >= 0
+          && incoming().usedSessions is int && incoming().usedSessions >= 0
+          && incoming().status in ['active', 'frozen', 'expired', 'completed', 'cancelled'];
+        allow update: if isValidId(centerId) && isValidId(pkgId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
+          && inSameBranch(centerId, existing().branchId)
+          && incoming().centerId == centerId
+          && incoming().patientId == existing().patientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && incoming().remainingSessions is int && incoming().remainingSessions >= 0
+          && incoming().usedSessions is int && incoming().usedSessions >= 0
+          && incoming().status in ['active', 'frozen', 'expired', 'completed', 'cancelled']
+          && (incoming().branchId == existing().branchId || isManagement(centerId));
+        allow delete: if false;
+      }
+
+      // 10f. Sessions (immutable create-only deduction record; deterministic ID prevents double deduction!)
+      match /sessions/{sessionId} {
+        allow get: if isValidId(centerId) && isValidId(sessionId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
+          && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
+          && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(sessionId)
+          && sessionId.matches('^ses_[a-f0-9]{16}$')
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
+          && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().patientPackageId is string && isValidId(incoming().patientPackageId)
+          && incoming().idempotencyKey is string && incoming().idempotencyKey.size() >= 3 && incoming().idempotencyKey.size() <= 160;
+        allow update, delete: if false;
+      }
+
+      // 11. Management-Only Financial Collections (expenses, commissions, refunds, cashClosings, coupons)
+      match /expenses/{expId} {
+        allow get: if isValidId(centerId) && isValidId(expId)
+          && isManagement(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isManagement(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(expId)
+          && isManagement(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().amountPiasters is int && incoming().amountPiasters > 0
+          && incoming().paymentSource in ['cash_drawer', 'bank', 'other'];
+        allow update: if isValidId(centerId) && isValidId(expId)
+          && isManagement(centerId) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && incoming().amountPiasters is int && incoming().amountPiasters > 0;
+        allow delete: if false;
+      }
+
+      match /coupons/{couponId} {
+        // Non-inventory staff may read coupons to apply them at checkout; ONLY management may create/edit.
+        allow get, list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor']);
+        allow create: if isValidId(centerId) && isValidId(couponId)
+          && isManagement(centerId) && isValidBaseRecord(incoming(), centerId)
+          && incoming().code is string && incoming().code.size() >= 3 && incoming().code.size() <= 30
+          && incoming().type in ['percent', 'fixed']
+          && incoming().value is number && incoming().value > 0;
+        allow update: if isValidId(centerId) && isValidId(couponId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && (
+            isManagement(centerId)
+            || (hasRole(centerId, ['reception', 'doctor'])
+                && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+                && incoming().usedCount == existing().usedCount + 1)
+          );
+        allow delete: if false;
+      }
+
+      match /refunds/{refundId} {
+        // Strictly management-only; append-only (no update/delete); positive refund amount required.
+        allow get: if isValidId(centerId) && isValidId(refundId)
+          && isManagement(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isManagement(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(refundId)
+          && isManagement(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().invoiceId is string && isValidId(incoming().invoiceId)
+          && incoming().amountPiasters is int && incoming().amountPiasters > 0
+          && incoming().method in ['cash', 'visa'];
+        allow update, delete: if false;
+      }
+
+      match /cashClosings/{closingId} {
+        // Daily Z-report closing is strictly management-only and immutable once saved.
+        allow get: if isValidId(centerId) && isValidId(closingId)
+          && isManagement(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isManagement(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(closingId)
+          && isManagement(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().closingDate is string && incoming().closingDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+        allow update, delete: if false;
+      }
+
+      match /commissions/{commId} {
+        allow get: if isValidId(centerId) && isValidId(commId)
+          && isManagement(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isManagement(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(commId)
+          && isManagement(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().ratePct is number && incoming().ratePct >= 0 && incoming().ratePct <= 100
+          && incoming().netPiasters is int && incoming().netPiasters >= 0
+          && incoming().status in ['draft', 'approved', 'paid'];
+        allow update: if isValidId(centerId) && isValidId(commId)
+          && isManagement(centerId) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && incoming().status in ['draft', 'approved', 'paid'];
+        allow delete: if false;
+      }
+
+      // 12. Reception + Management Financial Collections (invoices, installments, payments, cashDrawers — no hard delete)
+      match /invoices/{invoiceId} {
+        allow get: if isValidId(centerId) && isValidId(invoiceId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(invoiceId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
+          && incoming().totalPiasters is int && incoming().totalPiasters >= 0
+          && incoming().paidPiasters is int && incoming().paidPiasters >= 0
+          && incoming().refundedPiasters == 0
+          && incoming().status in ['unpaid', 'partial', 'paid', 'refunded', 'cancelled']
+          && (isManagement(centerId) || incoming().discountPiasters == 0 || incoming().couponCode.size() > 0 || incoming().discountStatus == 'pending');
+        allow update: if isValidId(centerId) && isValidId(invoiceId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().patientId == existing().patientId
+          && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && incoming().refundedPiasters <= incoming().paidPiasters
+          && (isManagement(centerId)
+              || (incoming().refundedPiasters == existing().refundedPiasters
+                  && incoming().discountStatus == existing().discountStatus
+                  && incoming().discountPiasters == existing().discountPiasters));
+        allow delete: if false;
+      }
+
+      match /payments/{paymentId} {
+        // Append-only payment ledger — NO updates or deletes allowed.
+        allow get: if isValidId(centerId) && isValidId(paymentId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(paymentId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
+          && incoming().invoiceId is string && isValidId(incoming().invoiceId)
+          && incoming().method in ['cash', 'visa']
+          && incoming().amountPiasters is int && incoming().amountPiasters > 0;
+        allow update, delete: if false;
+      }
+
+      match /installments/{instId} {
+        allow get: if isValidId(centerId) && isValidId(instId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(instId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
+          && incoming().invoiceId is string && isValidId(incoming().invoiceId)
+          && incoming().amountPiasters is int && incoming().amountPiasters > 0
+          && incoming().status in ['pending', 'partial', 'paid', 'overdue', 'cancelled'];
+        allow update: if isValidId(centerId) && isValidId(instId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().invoiceId == existing().invoiceId
+          && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && incoming().paidPiasters is int && incoming().paidPiasters >= 0;
+        allow delete: if false;
+      }
+
+      match /cashDrawers/{drawerId} {
+        allow get: if isValidId(centerId) && isValidId(drawerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(drawerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
+          && incoming().openingCashPiasters is int && incoming().openingCashPiasters >= 0
+          && incoming().status == 'open';
+        allow update: if isValidId(centerId) && isValidId(drawerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && existing().status != 'closed'
+          && incoming().status in ['open', 'handed_over', 'closed'];
+        allow delete: if false;
+      }
+
+      // 13. Inventory, Cold-Chain, Suppliers, Purchases, Transfers, Counts & Device Maintenance (Phase 2D)
+      match /items/{itemId} {
+        // Catalog of stock items: inventory roles manage; doctors may read to see linked items/cold-chain flags.
+        allow get, list: if isValidId(centerId)
+          && (isInventoryRole(centerId) || hasRole(centerId, ['doctor', 'specialist', 'reception']));
+        allow create: if isValidId(centerId) && isValidId(itemId)
+          && isInventoryRole(centerId) && isValidBaseRecord(incoming(), centerId)
+          && (incoming().branchId == 'all' || inSameBranch(centerId, incoming().branchId))
+          && incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 120
+          && incoming().minStockLevel is int && incoming().minStockLevel >= 0
+          && incoming().unitCostPiasters is int && incoming().unitCostPiasters >= 0;
+        allow update: if isValidId(centerId) && isValidId(itemId)
+          && isInventoryRole(centerId)
+          && (existing().branchId == 'all' || inSameBranch(centerId, existing().branchId))
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && incoming().minStockLevel is int && incoming().minStockLevel >= 0
+          && incoming().unitCostPiasters is int && incoming().unitCostPiasters >= 0;
+        allow delete: if false;
+      }
+
+      match /stockBatches/{batchId} {
+        // Inventory roles manage own-branch batches; doctors may read & ONLY decrement quantity on unexpired non-quarantined batches.
+        allow get: if isValidId(centerId) && isValidId(batchId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'inventory', 'doctor'])
+          && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'inventory', 'doctor'])
+          && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(batchId)
+          && isInventoryRole(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().itemId is string && isValidId(incoming().itemId)
+          && incoming().batchNumber is string && incoming().batchNumber.size() >= 2 && incoming().batchNumber.size() <= 80
+          && incoming().expiryDate is string && incoming().expiryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && incoming().quantity is int && incoming().quantity >= 0
+          && incoming().quarantined is bool;
+        allow update: if isValidId(centerId) && isValidId(batchId)
+          && inSameBranch(centerId, existing().branchId)
+          && incoming().centerId == centerId && incoming().itemId == existing().itemId
+          && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && incoming().quantity is int && incoming().quantity >= 0
+          && (
+            (isInventoryRole(centerId) && preservesBranchOrAdmin(centerId))
+            || (hasRole(centerId, ['doctor'])
+                && existing().quarantined == false
+                && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt'])
+                && incoming().quantity < existing().quantity)
+          );
+        allow delete: if false;
+      }
+
+      match /stockMovements/{movId} {
+        // Strictly append-only ledger (NO update or delete). Auto-deduct movements require deterministic mov_<16-hex> ID.
+        allow get: if isValidId(centerId) && isValidId(movId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'inventory', 'doctor'])
+          && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'inventory', 'doctor'])
+          && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(movId)
+          && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
+          && incoming().itemId is string && isValidId(incoming().itemId)
+          && incoming().batchId is string && isValidId(incoming().batchId)
+          && incoming().qtyDelta is int && incoming().qtyDelta != 0
+          && incoming().movementType in ['purchase_in', 'manual_in', 'dispense', 'auto_deduct', 'transfer_out', 'transfer_in', 'count_adjust', 'expired_dispose', 'damage']
+          && (incoming().movementType != 'auto_deduct' || movId.matches('^mov_[a-f0-9]{16}$'))
+          && (
+            isInventoryRole(centerId)
+            || (hasRole(centerId, ['doctor'])
+                && incoming().movementType in ['dispense', 'auto_deduct']
+                && incoming().qtyDelta < 0)
+          );
+        allow update, delete: if false;
+      }
+
+      match /fridgeLogs/{logId} {
+        // Cold-chain temperature audit log: strictly append-only.
+        allow get: if isValidId(centerId) && isValidId(logId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'inventory', 'doctor'])
+          && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'inventory', 'doctor'])
+          && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(logId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'inventory', 'doctor'])
+          && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
+          && incoming().tempC is number && incoming().tempC >= -40 && incoming().tempC <= 60
+          && incoming().isOutOfRange is bool;
+        allow update, delete: if false;
+      }
+
+      match /suppliers/{supplierId} {
+        allow get, list: if isValidId(centerId) && isInventoryRole(centerId);
+        allow create: if isValidId(centerId) && isValidId(supplierId)
+          && isInventoryRole(centerId) && isValidBaseRecord(incoming(), centerId)
+          && (incoming().branchId == 'all' || inSameBranch(centerId, incoming().branchId))
+          && incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 120;
+        allow update: if isValidId(centerId) && isValidId(supplierId)
+          && isInventoryRole(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /purchases/{poId} {
+        allow get: if isValidId(centerId) && isValidId(poId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(poId)
+          && isInventoryRole(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().totalPiasters is int && incoming().totalPiasters >= 0
+          && incoming().status in ['draft', 'ordered', 'received', 'cancelled'];
+        allow update: if isValidId(centerId) && isValidId(poId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && incoming().status in ['draft', 'ordered', 'received', 'cancelled'];
+        allow delete: if false;
+      }
+
+      match /transfers/{transferId} {
+        // Both source branch and destination branch inventory roles may read; destination branch may mark received.
+        allow get: if isValidId(centerId) && isValidId(transferId)
+          && isInventoryRole(centerId)
+          && (inSameBranch(centerId, existing().fromBranchId) || inSameBranch(centerId, existing().toBranchId));
+        allow list: if isValidId(centerId)
+          && isInventoryRole(centerId)
+          && (inSameBranch(centerId, resource.data.fromBranchId) || inSameBranch(centerId, resource.data.toBranchId));
+        allow create: if isValidId(centerId) && isValidId(transferId)
+          && isInventoryRole(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().fromBranchId)
+          && incoming().fromBranchId != incoming().toBranchId
+          && incoming().quantity is int && incoming().quantity > 0
+          && incoming().status in ['pending', 'in_transit'];
+        allow update: if isValidId(centerId) && isValidId(transferId)
+          && isInventoryRole(centerId)
+          && incoming().centerId == centerId && incoming().fromBranchId == existing().fromBranchId
+          && incoming().toBranchId == existing().toBranchId && incoming().quantity == existing().quantity
+          && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time
+          && existing().status != 'received' && existing().status != 'cancelled'
+          && incoming().status in ['pending', 'in_transit', 'received', 'cancelled']
+          && (inSameBranch(centerId, existing().fromBranchId) || inSameBranch(centerId, existing().toBranchId));
+        allow delete: if false;
+      }
+
+      match /stockCounts/{countId} {
+        allow get: if isValidId(centerId) && isValidId(countId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(countId)
+          && isInventoryRole(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().systemQty is int && incoming().systemQty >= 0
+          && incoming().countedQty is int && incoming().countedQty >= 0
+          && incoming().status in ['draft', 'approved'];
+        allow update: if isValidId(centerId) && isValidId(countId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && existing().status == 'draft'
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && incoming().status in ['draft', 'approved'];
+        allow delete: if false;
+      }
+
+      match /devices/{deviceId} {
+        // Active staff read devices for booking; inventory/management roles create & update devices.
+        allow get, list: if isValidId(centerId) && isActiveStaff(centerId);
+        allow create: if isValidId(centerId) && isValidId(deviceId)
+          && isInventoryRole(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().status in ['active', 'maintenance', 'out_of_service'];
+        allow update: if isValidId(centerId) && isValidId(deviceId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && incoming().status in ['active', 'maintenance', 'out_of_service'];
+        allow delete: if false;
+      }
+
+      match /maintenance/{maintId} {
+        allow get: if isValidId(centerId) && isValidId(maintId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(maintId)
+          && isInventoryRole(centerId) && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().costPiasters is int && incoming().costPiasters >= 0
+          && incoming().status in ['scheduled', 'in_progress', 'completed', 'cancelled'];
+        allow update: if isValidId(centerId) && isValidId(maintId)
+          && isInventoryRole(centerId) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
+          && incoming().status in ['scheduled', 'in_progress', 'completed', 'cancelled'];
+        allow delete: if false;
+      }
+
+      // 14. Operational & Catalog Collections (HR, scheduling catalog, messaging, privacyRequests, ratings, notifications)
+      match /{opsCol}/{docId} {
+        allow get: if isValidId(centerId) && isValidId(docId)
+          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'services', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
+          && isActiveStaff(centerId) && (opsCol in ['services', 'rooms', 'messageTemplates'] || inSameBranch(centerId, existing().branchId));
+        allow list: if isValidId(centerId)
+          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'services', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
+          && isActiveStaff(centerId) && (opsCol in ['services', 'rooms', 'messageTemplates'] || inSameBranch(centerId, resource.data.branchId));
+        allow create: if isValidId(centerId) && isValidId(docId)
+          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'services', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist']) && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId);
+        allow update: if isValidId(centerId) && isValidId(docId)
+          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'services', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
+          && incoming().centerId == centerId && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+  }
+}
