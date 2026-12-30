@@ -1,17 +1,18 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --color-canvas: #FAFBFC;
+  --font-sans: "Almarai", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-canvas: #FAFBF5;
   --color-surface: #FFFFFF;
-  --color-ink: #22304A;
-  --color-ink-muted: #5C6B82;
-  --color-ink-subtle: #8896AA;
-  --color-line: #E5EAF0;
-  --color-line-strong: #CFD8E3;
-  --color-teal: #1F7A70;
-  --color-teal-hover: #186259;
-  --color-teal-soft: #EBF4F3;
+  --color-ink: #0B3F3A;
+  --color-ink-muted: #4E615C;
+  --color-ink-subtle: #6E7E79;
+  --color-line: #DCE2D8;
+  --color-line-strong: #C3CCC0;
+  --color-teal: #0B3F3A;
+  --color-teal-hover: #082F2B;
+  --color-teal-soft: #EEF2EC;
+  --color-lime: #B8CD34;
   --color-svc-blue-bg: #EEF4FA;
   --color-svc-blue-text: #255885;
   --color-svc-peach-bg: #FBF1EA;
@@ -44,7 +45,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-teal);
+    outline: 2px solid #0B3F3A;
     outline-offset: 2px;
   }
 }
@@ -125,7 +126,8 @@
     box-shadow: none !important;
     border: none !important;
   }
-  .itqan-print-a4 {
+  .itqan-print-a4,
+  .rosa-print-report {
     position: fixed;
     top: 0;
     right: 0;
@@ -135,11 +137,34 @@
     margin: 0 auto;
     padding: 12mm;
     background: #ffffff !important;
-    color: #111827 !important;
+    color: #0b3f3a !important;
     box-shadow: none !important;
     border: none !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+  .rosa-print-report,
+  .rosa-print-report * {
+    visibility: visible !important;
+  }
+  .rosa-print-report {
+    display: block !important;
+    position: static !important;
+    max-width: none !important;
+    padding: 8mm !important;
+  }
+  .rosa-no-print {
+    display: none !important;
+  }
+}
+
+.rosa-print-only {
+  display: none;
+}
+
+@media print {
+  .rosa-print-only {
+    display: block !important;
   }
 }
 

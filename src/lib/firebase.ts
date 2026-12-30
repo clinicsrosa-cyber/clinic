@@ -1,11 +1,31 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+function createFirestoreDb(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreDb();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -63,15 +83,37 @@ export function handleFirestoreError(
 }
 
 export async function testFirestoreConnection(): Promise<boolean> {
-  try {
+  const attempt = async (): Promise<boolean> => {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
+  };
+
+  try {
+    return await attempt();
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-      return false;
+    const isOffline =
+      error instanceof Error &&
+      (error.message.includes('the client is offline') ||
+        error.message.includes('Could not reach Cloud Firestore backend'));
+    if (!isOffline) {
+      // Permission denied on default-deny test doc still proves connectivity to Firestore
+      return true;
     }
-    // Permission denied on default-deny test doc still proves connectivity to Firestore
-    return true;
+
+    // Retry once after a short delay to avoid false alarms during reconnects/cold loads
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      return await attempt();
+    } catch (retryError) {
+      if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          console.warn('Firestore check skipped: browser is currently offline.');
+        } else {
+          console.error('Please check your Firebase configuration.');
+        }
+        return false;
+      }
+      return true;
+    }
   }
 }

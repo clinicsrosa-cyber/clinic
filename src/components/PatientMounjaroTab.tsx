@@ -41,7 +41,7 @@ export function PatientMounjaroTab({ patient }: Props) {
     session,
     prescriptions,
     injections,
-    mounjaroBatches,
+    stockBatches,
     createPrescription,
     updatePrescriptionStatus,
     dispenseInjection,
@@ -74,8 +74,8 @@ export function PatientMounjaroTab({ patient }: Props) {
   );
 
   const branchBatches = useMemo(
-    () => mounjaroBatches.filter((b) => !b.branchId || b.branchId === patient.branchId),
-    [mounjaroBatches, patient.branchId]
+    () => stockBatches.filter((b) => b.branchId === patient.branchId),
+    [stockBatches, patient.branchId]
   );
 
   // Prescription modal — doseText MUST start strictly blank with zero suggestions/presets
@@ -181,18 +181,30 @@ export function PatientMounjaroTab({ patient }: Props) {
   const handleDispense = async (e: React.FormEvent) => {
     e.preventDefault();
     setInjError('');
-    const parsed = injectionSchema.safeParse(injForm);
+    const parsed = injectionSchema.safeParse({
+      ...injForm,
+      stockBatchId: selectedBatchId,
+    });
     if (!parsed.success) {
       setInjError(parsed.error.issues[0]?.message || 'راجع بيانات الحقنة.');
       return;
     }
-    // Hard expiry guard in UI in addition to context + firestore.rules
+    const chosenBatch = branchBatches.find((b) => b.id === selectedBatchId);
+    if (!chosenBatch) {
+      setInjError('يجب اختيار تشغيلة مسجلة في مخزن الفرع.');
+      return;
+    }
+    if (chosenBatch.quarantined) {
+      setInjError(`تم منع الصرف: التشغيلة ${chosenBatch.batchNumber} محجورة.`);
+      return;
+    }
+    // Hard expiry guard read from stockBatch document in addition to context + firestore.rules
     if (
-      isBatchExpired(parsed.data.expiryDate, parsed.data.injectionDate) ||
-      isBatchExpired(parsed.data.expiryDate, today)
+      isBatchExpired(chosenBatch.expiryDate, parsed.data.injectionDate) ||
+      isBatchExpired(chosenBatch.expiryDate, today)
     ) {
       setInjError(
-        `تم منع الصرف: التشغيلة ${parsed.data.batchNumber} منتهية الصلاحية بتاريخ ${parsed.data.expiryDate}. لا يُسمح بصرف أي تشغيلة منتهية.`
+        `تم منع الصرف: التشغيلة ${chosenBatch.batchNumber} منتهية الصلاحية بتاريخ ${chosenBatch.expiryDate}. لا يُسمح بصرف أي تشغيلة منتهية.`
       );
       return;
     }
@@ -200,8 +212,9 @@ export function PatientMounjaroTab({ patient }: Props) {
     try {
       await dispenseInjection(patient.id, {
         prescriptionId: parsed.data.prescriptionId,
-        batchNumber: parsed.data.batchNumber,
-        expiryDate: parsed.data.expiryDate,
+        stockBatchId: chosenBatch.id,
+        batchNumber: chosenBatch.batchNumber,
+        expiryDate: chosenBatch.expiryDate,
         injectionDate: parsed.data.injectionDate,
         injectionSite: parsed.data.injectionSite,
         weightKg:
@@ -554,55 +567,55 @@ export function PatientMounjaroTab({ patient }: Props) {
                 </select>
               </div>
 
-              {branchBatches.length > 0 && (
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">اختيار تشغيلة مسجلة (أو إدخال يدوي)</label>
-                  <select
-                    value={selectedBatchId}
-                    onChange={(e) => {
-                      const bid = e.target.value;
-                      setSelectedBatchId(bid);
-                      const batch = branchBatches.find((b) => b.id === bid);
-                      if (batch) {
-                        setInjForm((f) => ({
-                          ...f,
-                          batchNumber: batch.batchNumber,
-                          expiryDate: batch.expiryDate,
-                        }));
-                      }
-                    }}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-xs"
-                  >
-                    <option value="">إدخال بيانات التشغيلة يدوياً</option>
-                    {branchBatches.map((b) => {
-                      const exp = isBatchExpired(b.expiryDate, today);
-                      return (
-                        <option key={b.id} value={b.id}>
-                          {b.label} — {b.batchNumber} (صلاحية {b.expiryDate}){exp ? ' — منتهية الصلاحية' : ''}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-              )}
+              <div>
+                <label className="block text-xs font-medium text-[#22304A]">
+                  التشغيلة المسجلة في المخزن * (تُقرأ الصلاحية من وثيقة التشغيلة)
+                </label>
+                <select
+                  required
+                  value={selectedBatchId}
+                  onChange={(e) => {
+                    const bid = e.target.value;
+                    setSelectedBatchId(bid);
+                    const batch = branchBatches.find((b) => b.id === bid);
+                    setInjForm((f) => ({
+                      ...f,
+                      batchNumber: batch ? batch.batchNumber : '',
+                      expiryDate: batch ? batch.expiryDate : '',
+                    }));
+                  }}
+                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-xs"
+                >
+                  <option value="">اختر تشغيلة من مخزن الفرع</option>
+                  {branchBatches.map((b) => {
+                    const exp = isBatchExpired(b.expiryDate, today);
+                    return (
+                      <option key={b.id} value={b.id}>
+                        {b.itemName} — {b.batchNumber} (صلاحية {b.expiryDate} · رصيد {b.quantity})
+                        {b.quarantined ? ' — محجورة' : exp ? ' — منتهية الصلاحية' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">رقم التشغيلة *</label>
+                  <label className="block text-xs font-medium text-[#22304A]">رقم التشغيلة (من المخزن)</label>
                   <input
                     dir="ltr"
+                    readOnly
                     value={injForm.batchNumber}
-                    onChange={(e) => setInjForm({ ...injForm, batchNumber: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#E5EAF0] bg-[#F5F7FA] px-3 text-xs tabular-nums text-[#5C6B82]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">تاريخ انتهاء الصلاحية *</label>
+                  <label className="block text-xs font-medium text-[#22304A]">تاريخ الانتهاء (من المخزن)</label>
                   <input
                     type="date"
+                    readOnly
                     value={injForm.expiryDate}
-                    onChange={(e) => setInjForm({ ...injForm, expiryDate: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#E5EAF0] bg-[#F5F7FA] px-3 text-xs tabular-nums text-[#5C6B82]"
                   />
                 </div>
               </div>

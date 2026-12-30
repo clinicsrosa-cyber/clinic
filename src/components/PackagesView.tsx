@@ -58,7 +58,7 @@ export function PackagesView({ onOpenPatient }: Props) {
     session && ['system_admin', 'branch_manager', 'reception', 'doctor'].includes(session.role)
   );
 
-  const [tab, setTab] = useState<'patient' | 'templates'>('patient');
+  const [tab, setTab] = useState<'patient' | 'templates' | 'offers'>('patient');
   const [statusFilter, setStatusFilter] = useState<'all' | PatientPackageStatus>('all');
 
   // Template modal
@@ -71,9 +71,13 @@ export function PackagesView({ onOpenPatient }: Props) {
     totalSessions: '8',
     validityDays: '60',
     priceEgp: '3200',
+    originalPriceEgp: '',
     allowFreeze: true,
     maxFreezeDays: '21',
     description: '',
+    isOffer: false,
+    startDate: todayYmd(),
+    endDate: '',
     isActive: true,
   });
   const [tplError, setTplError] = useState('');
@@ -133,20 +137,47 @@ export function PackagesView({ onOpenPatient }: Props) {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [patientPackages, activeBranchId, statusFilter]);
 
+  const visibleOffers = useMemo(
+    () => visibleTemplates.filter((t) => Boolean(t.isOffer)),
+    [visibleTemplates]
+  );
+
+  const offerPatientCount = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of activePatients) {
+      if (p.offerId) {
+        map.set(p.offerId, (map.get(p.offerId) || 0) + 1);
+      }
+    }
+    return map;
+  }, [activePatients]);
+
   const activeTemplates = visibleTemplates.filter((t) => t.isActive);
 
-  const openNewTemplate = () => {
+  const getOfferState = (tpl: PackageTemplate): 'active' | 'upcoming' | 'expired' | 'paused' => {
+    if (!tpl.isActive) return 'paused';
+    const today = todayYmd();
+    if (tpl.startDate && today < tpl.startDate) return 'upcoming';
+    if (tpl.endDate && today > tpl.endDate) return 'expired';
+    return 'active';
+  };
+
+  const openNewTemplate = (asOffer = false) => {
     setEditingTplId(undefined);
     setTplForm({
       branchId: 'all',
       name: '',
-      category: 'nutrition',
-      totalSessions: '8',
-      validityDays: '60',
+      category: asOffer ? 'mixed' : 'nutrition',
+      totalSessions: asOffer ? '3' : '8',
+      validityDays: asOffer ? '30' : '60',
       priceEgp: '',
-      allowFreeze: true,
-      maxFreezeDays: '21',
+      originalPriceEgp: '',
+      allowFreeze: !asOffer,
+      maxFreezeDays: asOffer ? '0' : '21',
       description: '',
+      isOffer: asOffer,
+      startDate: asOffer ? todayYmd() : '',
+      endDate: '',
       isActive: true,
     });
     setTplError('');
@@ -162,9 +193,13 @@ export function PackagesView({ onOpenPatient }: Props) {
       totalSessions: String(tpl.totalSessions),
       validityDays: String(tpl.validityDays),
       priceEgp: String(piastersToEgp(tpl.pricePiasters)),
+      originalPriceEgp: tpl.originalPricePiasters ? String(piastersToEgp(tpl.originalPricePiasters)) : '',
       allowFreeze: tpl.allowFreeze,
       maxFreezeDays: String(tpl.maxFreezeDays),
       description: tpl.description,
+      isOffer: Boolean(tpl.isOffer),
+      startDate: tpl.startDate || '',
+      endDate: tpl.endDate || '',
       isActive: tpl.isActive,
     });
     setTplError('');
@@ -179,6 +214,11 @@ export function PackagesView({ onOpenPatient }: Props) {
       setTplError('أدخل سعراً صحيحاً بالجنيه المصري.');
       return;
     }
+    const originalPriceNumber = tplForm.originalPriceEgp.trim() ? Number(tplForm.originalPriceEgp) : 0;
+    if (!Number.isFinite(originalPriceNumber) || originalPriceNumber < 0) {
+      setTplError('أدخل السعر قبل الخصم بشكل صحيح.');
+      return;
+    }
     const parsed = packageTemplateSchema.safeParse({
       branchId: tplForm.branchId,
       name: tplForm.name,
@@ -186,13 +226,17 @@ export function PackagesView({ onOpenPatient }: Props) {
       totalSessions: tplForm.totalSessions,
       validityDays: tplForm.validityDays,
       pricePiasters: egpToPiasters(priceNumber),
+      originalPricePiasters: egpToPiasters(originalPriceNumber),
       allowFreeze: tplForm.allowFreeze,
       maxFreezeDays: tplForm.allowFreeze ? tplForm.maxFreezeDays : 0,
       description: tplForm.description,
+      isOffer: tplForm.isOffer,
+      startDate: tplForm.startDate,
+      endDate: tplForm.endDate,
       isActive: tplForm.isActive,
     });
     if (!parsed.success) {
-      setTplError(parsed.error.issues[0]?.message || 'راجع بيانات قالب الباقة.');
+      setTplError(parsed.error.issues[0]?.message || 'راجع بيانات الباقة أو العرض.');
       return;
     }
     setTplBusy(true);
@@ -291,40 +335,61 @@ export function PackagesView({ onOpenPatient }: Props) {
           {tab === 'templates' && canManageTemplates && (
             <button
               type="button"
-              onClick={openNewTemplate}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] cursor-pointer"
+              onClick={() => openNewTemplate(false)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B3F3A] px-4 py-2 text-xs font-bold text-white hover:bg-[#082F2B] cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>إضافة قالب باقة</span>
+              <span>إضافة باقة</span>
+            </button>
+          )}
+          {tab === 'offers' && canManageTemplates && (
+            <button
+              type="button"
+              onClick={() => openNewTemplate(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B3F3A] px-4 py-2 text-xs font-bold text-white hover:bg-[#082F2B] cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>إضافة عرض بفترة</span>
             </button>
           )}
         </div>
       </div>
 
       {/* View Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5EAF0]">
-        <nav className="flex gap-1" aria-label="أقسام الباقات">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE2D8]">
+        <nav className="flex gap-1 overflow-x-auto" aria-label="أقسام الباقات والعروض">
           <button
             type="button"
             onClick={() => setTab('patient')}
-            className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
+            className={`min-h-[44px] whitespace-nowrap px-4 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
               tab === 'patient'
-                ? 'border-[#1F7A70] text-[#1F7A70]'
-                : 'border-transparent text-[#5C6B82] hover:text-[#22304A]'
+                ? 'border-[#B8CD34] text-[#0B3F3A]'
+                : 'border-transparent text-[#4E615C] hover:text-[#0B3F3A]'
             }`}
           >
             باقات المرضى ({filteredPatientPackages.length})
           </button>
           <button
             type="button"
-            onClick={() => setTab('templates')}
-            className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
-              tab === 'templates'
-                ? 'border-[#1F7A70] text-[#1F7A70]'
-                : 'border-transparent text-[#5C6B82] hover:text-[#22304A]'
+            onClick={() => setTab('offers')}
+            className={`min-h-[44px] whitespace-nowrap px-4 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+              tab === 'offers'
+                ? 'border-[#B8CD34] text-[#0B3F3A]'
+                : 'border-transparent text-[#4E615C] hover:text-[#0B3F3A]'
             }`}
           >
-            قوالب الباقات ({visibleTemplates.length})
+            العروض ({visibleOffers.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('templates')}
+            className={`min-h-[44px] whitespace-nowrap px-4 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+              tab === 'templates'
+                ? 'border-[#B8CD34] text-[#0B3F3A]'
+                : 'border-transparent text-[#4E615C] hover:text-[#0B3F3A]'
+            }`}
+          >
+            كل القوالب ({visibleTemplates.length})
           </button>
         </nav>
 
@@ -461,49 +526,99 @@ export function PackagesView({ onOpenPatient }: Props) {
         </div>
       )}
 
-      {/* Package Templates */}
-      {tab === 'templates' && (
+      {/* Package Templates & Offers */}
+      {(tab === 'templates' || tab === 'offers') && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {visibleTemplates.map((tpl) => (
-            <article key={tpl.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5 flex flex-col justify-between gap-3">
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#22304A]">{tpl.name}</h3>
-                    <div className="mt-0.5 text-[11px] text-[#5C6B82]">
-                      {CATEGORY_LABEL[tpl.category]} · {branchName(tpl.branchId)}
+          {(tab === 'offers' ? visibleOffers : visibleTemplates).map((tpl) => {
+            const offerState = getOfferState(tpl);
+            const stateLabel =
+              offerState === 'active'
+                ? 'ساري'
+                : offerState === 'upcoming'
+                  ? 'قادم'
+                  : offerState === 'expired'
+                    ? 'منتهي'
+                    : 'متوقف';
+            const attributed = offerPatientCount.get(tpl.id) || 0;
+            return (
+              <article
+                key={tpl.id}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-[#DCE2D8] bg-white p-5"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#0B3F3A]">{tpl.name}</h3>
+                      <div className="mt-1 text-xs text-[#4E615C]">
+                        {tpl.isOffer ? 'عرض محدد المدة' : 'باقة'} · {CATEGORY_LABEL[tpl.category]} ·{' '}
+                        {branchName(tpl.branchId)}
+                      </div>
                     </div>
-                  </div>
-                  <span className={`text-[11px] font-medium ${tpl.isActive ? 'text-[#1F7A70]' : 'text-[#8896AA]'}`}>
-                    {tpl.isActive ? 'متاح' : 'متوقف'}
-                  </span>
-                </div>
-                {tpl.description && (
-                  <p className="mt-2.5 text-xs leading-relaxed text-[#5C6B82]">{tpl.description}</p>
-                )}
-              </div>
-
-              <div className="border-t border-[#EDF1F5] pt-3 space-y-2">
-                <div className="flex items-center justify-between text-xs tabular-nums">
-                  <span className="text-[#5C6B82]">{tpl.totalSessions} جلسة · صلاحية {tpl.validityDays} يوم</span>
-                  <span className="font-semibold text-[#22304A]">{formatEgp(tpl.pricePiasters)}</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-[#8896AA]">
-                  <span>{tpl.allowFreeze ? `تجميد حتى ${tpl.maxFreezeDays} يوم` : 'بدون تجميد'}</span>
-                  {canManageTemplates && (
-                    <button
-                      type="button"
-                      onClick={() => openEditTemplate(tpl)}
-                      className="inline-flex items-center gap-1 font-medium text-[#1F7A70] hover:underline cursor-pointer"
+                    <span
+                      className={`shrink-0 text-xs font-bold ${
+                        offerState === 'active'
+                          ? 'text-[#0B3F3A]'
+                          : offerState === 'expired'
+                            ? 'text-[#7D221A]'
+                            : 'text-[#6E7E79]'
+                      }`}
                     >
-                      <Edit3 className="h-3 w-3" />
-                      <span>تعديل</span>
-                    </button>
+                      {stateLabel}
+                    </span>
+                  </div>
+
+                  {(tpl.startDate || tpl.endDate) && (
+                    <div className="mt-2.5 text-xs text-[#4E615C] tabular-nums">
+                      الفترة: {tpl.startDate ? formatArabicDate(tpl.startDate) : 'مفتوح'} —{' '}
+                      {tpl.endDate ? formatArabicDate(tpl.endDate) : 'مفتوح'}
+                    </div>
+                  )}
+
+                  {tpl.description && (
+                    <p className="mt-2 text-xs leading-relaxed text-[#4E615C]">{tpl.description}</p>
                   )}
                 </div>
-              </div>
-            </article>
-          ))}
+
+                <div className="space-y-2 border-t border-[#DCE2D8] pt-3">
+                  <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                    <span className="text-[#4E615C]">
+                      {tpl.totalSessions} جلسة · صلاحية {tpl.validityDays} يوم
+                    </span>
+                    <div className="flex items-baseline gap-2">
+                      {tpl.originalPricePiasters && tpl.originalPricePiasters > tpl.pricePiasters ? (
+                        <span className="text-[11px] text-[#6E7E79] line-through">
+                          {formatEgp(tpl.originalPricePiasters)}
+                        </span>
+                      ) : null}
+                      <span className="text-sm font-extrabold text-[#0B3F3A]">
+                        {formatEgp(tpl.pricePiasters)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#6E7E79]">
+                    <span className="tabular-nums">
+                      {attributed > 0 ? `${attributed} مريض من هذا العرض` : tpl.allowFreeze ? `تجميد حتى ${tpl.maxFreezeDays} يوم` : 'بدون تجميد'}
+                    </span>
+                    {canManageTemplates && (
+                      <button
+                        type="button"
+                        onClick={() => openEditTemplate(tpl)}
+                        className="inline-flex min-h-[36px] items-center gap-1 font-bold text-[#0B3F3A] hover:underline cursor-pointer"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        <span>تعديل</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+          {tab === 'offers' && visibleOffers.length === 0 && (
+            <div className="md:col-span-2 lg:col-span-3 rounded-xl border border-[#DCE2D8] bg-white px-6 py-12 text-center text-sm text-[#6E7E79]">
+              لا توجد عروض محددة المدة حالياً.
+            </div>
+          )}
         </div>
       )}
 
@@ -627,16 +742,57 @@ export function PackagesView({ onOpenPatient }: Props) {
                   className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
                 />
               </div>
-              <label className="flex items-center gap-2 text-xs text-[#22304A] cursor-pointer">
+              <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] p-3.5 sm:grid-cols-2">
+                <label className="sm:col-span-2 flex min-h-[40px] items-center gap-2 text-xs font-bold text-[#0B3F3A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={tplForm.isOffer}
+                    onChange={(e) => setTplForm({ ...tplForm, isOffer: e.target.checked })}
+                    className="h-4 w-4 accent-[#0B3F3A]"
+                  />
+                  <span>عرض ترويجي بتاريخ بداية ونهاية</span>
+                </label>
+                <div>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">تاريخ البداية</label>
+                  <input
+                    type="date"
+                    value={tplForm.startDate}
+                    onChange={(e) => setTplForm({ ...tplForm, startDate: e.target.value })}
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">تاريخ النهاية</label>
+                  <input
+                    type="date"
+                    value={tplForm.endDate}
+                    onChange={(e) => setTplForm({ ...tplForm, endDate: e.target.value })}
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-[#0B3F3A]">السعر قبل الخصم (ج.م — اختياري)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={tplForm.originalPriceEgp}
+                    onChange={(e) => setTplForm({ ...tplForm, originalPriceEgp: e.target.value })}
+                    placeholder="مثال: 900"
+                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
+                  />
+                </div>
+              </div>
+              <label className="flex min-h-[40px] items-center gap-2 text-xs font-bold text-[#0B3F3A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={tplForm.isActive}
                   onChange={(e) => setTplForm({ ...tplForm, isActive: e.target.checked })}
-                  className="accent-[#1F7A70]"
+                  className="h-4 w-4 accent-[#0B3F3A]"
                 />
                 <span>القالب متاح للتفعيل</span>
               </label>
-              {tplError && <p className="text-xs text-[#B42318]">{tplError}</p>}
+              {tplError && <p className="text-xs font-bold text-[#7D221A]">{tplError}</p>}
               <div className="flex justify-end gap-2 border-t border-[#E5EAF0] pt-3">
                 <button type="button" onClick={() => setTplOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
                   إلغاء

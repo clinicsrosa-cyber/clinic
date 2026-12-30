@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   X,
   CalendarPlus,
+  MessageCircle,
 } from 'lucide-react';
 import { useItqan } from '../context/ItqanContext';
 import {
@@ -31,6 +32,7 @@ import { PatientPackagesTab } from './PatientPackagesTab';
 import { PatientClinicalTab } from './PatientClinicalTab';
 import { PatientSlimmingPhysioTab } from './PatientSlimmingPhysioTab';
 import { PatientMounjaroTab } from './PatientMounjaroTab';
+import { WhatsAppActionModal } from './WhatsAppActionModal';
 
 interface Props {
   patientId: string;
@@ -70,6 +72,8 @@ export function PatientDetailView({ patientId, onBack }: Props) {
     patients,
     branches,
     appointments,
+    packageTemplates,
+    invoices,
     auditLog,
     getPatientMedicalProfile,
     getPatientConsents,
@@ -94,6 +98,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
   const [tab, setTab] = useState<TabKey>('overview');
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [waOpen, setWaOpen] = useState(false);
 
   // Edit demographics
   const [editingBio, setEditingBio] = useState(false);
@@ -101,6 +106,8 @@ export function PatientDetailView({ patientId, onBack }: Props) {
     fullName: patient?.fullName || '',
     phone: patient?.phone || '',
     city: patient?.city || '',
+    offerId: patient?.offerId || '',
+    whatsappConsent: Boolean(patient?.whatsappConsent),
     emergencyName: patient?.emergencyName || '',
     emergencyPhone: patient?.emergencyPhone || '',
     notes: patient?.notes || '',
@@ -194,6 +201,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
   const handleSaveBio = async (e: React.FormEvent) => {
     e.preventDefault();
+    const selectedOffer = packageTemplates.find((t) => t.id === bioForm.offerId);
     await savePatient(
       {
         branchId: patient.branchId,
@@ -205,6 +213,12 @@ export function PatientDetailView({ patientId, onBack }: Props) {
         birthDate: patient.birthDate,
         city: bioForm.city,
         source: patient.source,
+        offerId: bioForm.offerId || '',
+        offerName: selectedOffer?.name || '',
+        whatsappConsent: bioForm.whatsappConsent,
+        whatsappConsentAt: bioForm.whatsappConsent
+          ? patient.whatsappConsentAt || new Date().toISOString()
+          : '',
         emergencyName: bioForm.emergencyName,
         emergencyPhone: bioForm.emergencyPhone,
         notes: bioForm.notes,
@@ -340,16 +354,28 @@ export function PatientDetailView({ patientId, onBack }: Props) {
           </div>
         </div>
 
-        {canBook && patient.status === 'active' && (
-          <button
-            type="button"
-            onClick={() => setBookingOpen(true)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <CalendarPlus className="h-4 w-4" />
-            <span>حجز موعد</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {patient.status === 'active' && (
+            <button
+              type="button"
+              onClick={() => setWaOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE2D8] bg-white px-4 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] whitespace-nowrap cursor-pointer"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              <span>واتساب</span>
+            </button>
+          )}
+          {canBook && patient.status === 'active' && (
+            <button
+              type="button"
+              onClick={() => setBookingOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white hover:bg-[#082F2B] whitespace-nowrap cursor-pointer"
+            >
+              <CalendarPlus className="h-4 w-4" />
+              <span>حجز موعد</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Active Contraindication Alert */}
@@ -403,6 +429,8 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                   fullName: patient.fullName,
                   phone: patient.phone,
                   city: patient.city,
+                  offerId: patient.offerId || '',
+                  whatsappConsent: Boolean(patient.whatsappConsent),
                   emergencyName: patient.emergencyName,
                   emergencyPhone: patient.emergencyPhone,
                   notes: patient.notes,
@@ -454,6 +482,18 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                   )}
                 </dd>
               </div>
+              <div>
+                <dt className="text-xs text-[#5C6B82]">العرض الذي جاء منه</dt>
+                <dd className="mt-1 font-medium text-[#0B3F3A]">
+                  {patient.offerName || 'بدون عرض محدد'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#5C6B82]">موافقة رسائل واتساب</dt>
+                <dd className="mt-1 font-medium text-[#0B3F3A]">
+                  {patient.whatsappConsent ? 'موافق' : 'غير موافق'}
+                </dd>
+              </div>
               <div className="sm:col-span-2 lg:col-span-3">
                 <dt className="text-xs text-[#5C6B82]">ملاحظات إدارية</dt>
                 <dd className="mt-1 text-[#22304A]">{patient.notes || 'لا توجد ملاحظات.'}</dd>
@@ -503,6 +543,31 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                   className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-[#22304A]">العرض الذي جاء منه</label>
+                <select
+                  value={bioForm.offerId}
+                  onChange={(e) => setBioForm({ ...bioForm, offerId: e.target.value })}
+                  className="mt-1 h-11 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                >
+                  <option value="">بدون عرض محدد</option>
+                  {packageTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                      {t.isOffer ? ' (عرض)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex min-h-[44px] items-center gap-2 self-end rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] px-3 text-xs font-semibold text-[#0B3F3A] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bioForm.whatsappConsent}
+                  onChange={(e) => setBioForm({ ...bioForm, whatsappConsent: e.target.checked })}
+                  className="h-4 w-4 accent-[#0B3F3A]"
+                />
+                <span>موافقة رسائل واتساب الإدارية</span>
+              </label>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-[#22304A]">ملاحظات</label>
                 <textarea
@@ -1131,6 +1196,25 @@ export function PatientDetailView({ patientId, onBack }: Props) {
           onClose={() => setBookingOpen(false)}
         />
       )}
+
+      {waOpen && (() => {
+        const nextApt = patientAppointments.find((a) => a.status === 'booked');
+        const unpaidInv = invoices.find(
+          (i) => i.patientId === patient.id && i.remainingPiasters > 0 && i.status !== 'cancelled' && i.status !== 'refunded'
+        );
+        return (
+          <WhatsAppActionModal
+            patient={patient}
+            initialType={nextApt ? 'reminder' : unpaidInv ? 'balance' : 'confirmation'}
+            branchName={branchName}
+            date={nextApt?.date}
+            time={nextApt?.startTime}
+            remainingPiasters={unpaidInv?.remainingPiasters}
+            invoiceNo={unpaidInv?.invoiceNo}
+            onClose={() => setWaOpen(false)}
+          />
+        );
+      })()}
     </div>
   );
 }

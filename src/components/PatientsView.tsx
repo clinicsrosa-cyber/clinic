@@ -15,6 +15,7 @@ export function PatientsView({ onOpenPatient }: Props) {
     session,
     patients,
     branches,
+    packageTemplates,
     activeBranchId,
     duplicateGroups,
     savePatient,
@@ -42,6 +43,10 @@ export function PatientsView({ onOpenPatient }: Props) {
     birthDate: '',
     city: 'القاهرة',
     source: 'زيارة مباشرة',
+    offerId: '',
+    offerName: '',
+    whatsappConsent: false,
+    whatsappConsentAt: '',
     emergencyName: '',
     emergencyPhone: '',
     notes: '',
@@ -66,7 +71,12 @@ export function PatientsView({ onOpenPatient }: Props) {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const parsed = patientInputSchema.safeParse(form);
+    const selectedOffer = packageTemplates.find((t) => t.id === form.offerId);
+    const parsed = patientInputSchema.safeParse({
+      ...form,
+      offerName: selectedOffer?.name || '',
+      whatsappConsentAt: form.whatsappConsent ? new Date().toISOString() : '',
+    });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message || 'راجع البيانات المدخلة.');
       return;
@@ -83,6 +93,10 @@ export function PatientsView({ onOpenPatient }: Props) {
       birthDate: '',
       city: 'القاهرة',
       source: 'زيارة مباشرة',
+      offerId: '',
+      offerName: '',
+      whatsappConsent: false,
+      whatsappConsentAt: '',
       emergencyName: '',
       emergencyPhone: '',
       notes: '',
@@ -230,6 +244,12 @@ export function PatientsView({ onOpenPatient }: Props) {
                   <span dir="ltr">{formatEgyptPhoneDisplay(p.phone)}</span>
                   <span aria-hidden="true">·</span>
                   <span>{branchName(p.branchId)}</span>
+                  {p.offerName && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-[#0B3F3A]">عرض: {p.offerName}</span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span>{p.hasSignedPrivacyConsent ? 'إقرار خصوصية موقع' : 'بدون إقرار خصوصية'}</span>
                 </div>
@@ -340,8 +360,39 @@ export function PatientsView({ onOpenPatient }: Props) {
                     <option value="إنستجرام">إنستجرام</option>
                     <option value="واتساب">واتساب</option>
                     <option value="بحث جوجل">بحث جوجل</option>
+                    <option value="عرض / باقة">عرض / باقة</option>
                   </select>
                 </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#22304A]">العرض الذي جاء منه المريض (اختياري)</label>
+                  <select
+                    value={form.offerId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      const match = packageTemplates.find((t) => t.id === id);
+                      setForm({ ...form, offerId: id, offerName: match?.name || '' });
+                    }}
+                    className="mt-1 h-11 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
+                  >
+                    <option value="">بدون عرض محدد</option>
+                    {packageTemplates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                        {t.isOffer ? ' (عرض)' : ''}
+                        {t.endDate ? ` — حتى ${t.endDate}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <label className="sm:col-span-2 flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] px-3 text-xs font-semibold text-[#0B3F3A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.whatsappConsent}
+                    onChange={(e) => setForm({ ...form, whatsappConsent: e.target.checked })}
+                    className="h-4 w-4 accent-[#0B3F3A]"
+                  />
+                  <span>موافقة المريض على استقبال رسائل واتساب الإدارية (تأكيد، تذكير، رصيد)</span>
+                </label>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>

@@ -53,6 +53,10 @@ export const patientInputSchema = z.object({
   birthDate: z.string().trim().max(12).optional().default(''),
   city: z.string().trim().max(80).optional().default('القاهرة'),
   source: z.string().trim().max(60).optional().default('زيارة مباشرة'),
+  offerId: z.string().trim().max(128).optional().default(''),
+  offerName: z.string().trim().max(120).optional().default(''),
+  whatsappConsent: z.boolean().optional().default(false),
+  whatsappConsentAt: z.string().trim().max(40).optional().default(''),
   emergencyName: z.string().trim().max(120).optional().default(''),
   emergencyPhone: z.string().trim().max(20).optional().default(''),
   notes: z.string().trim().max(1000).optional().default(''),
@@ -147,18 +151,46 @@ export const cardTokenSchema = z
 
 const ymdSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'تاريخ غير صالح (YYYY-MM-DD)');
 
-export const packageTemplateSchema = z.object({
-  branchId: z.string().trim().min(1).max(128).default('all'),
-  name: z.string().trim().min(2, 'اسم الباقة مطلوب').max(120),
-  category: z.enum(['nutrition', 'physio', 'devices', 'mixed']),
-  totalSessions: z.coerce.number().int().min(1, 'عدد الجلسات 1 على الأقل').max(200),
-  validityDays: z.coerce.number().int().min(7, 'الصلاحية 7 أيام على الأقل').max(730),
+export const serviceItemSchema = z.object({
+  name: z.string().trim().min(2, 'اسم الخدمة مطلوب').max(120),
+  category: z.enum(['nutrition', 'physio', 'devices']),
+  durationMin: z.coerce.number().int().min(10, 'المدة 10 دقائق على الأقل').max(240),
   pricePiasters: z.coerce.number().int().min(0, 'السعر غير صالح').max(500000000),
-  allowFreeze: z.boolean().default(true),
-  maxFreezeDays: z.coerce.number().int().min(0).max(180).default(30),
-  description: z.string().trim().max(400).optional().default(''),
+  description: z.string().trim().max(300).optional().default(''),
   isActive: z.boolean().default(true),
 });
+
+export const packageTemplateSchema = z
+  .object({
+    branchId: z.string().trim().min(1).max(128).default('all'),
+    name: z.string().trim().min(2, 'اسم الباقة أو العرض مطلوب').max(120),
+    category: z.enum(['nutrition', 'physio', 'devices', 'mixed']),
+    totalSessions: z.coerce.number().int().min(1, 'عدد الجلسات 1 على الأقل').max(200),
+    validityDays: z.coerce.number().int().min(7, 'الصلاحية 7 أيام على الأقل').max(730),
+    pricePiasters: z.coerce.number().int().min(0, 'السعر غير صالح').max(500000000),
+    originalPricePiasters: z.coerce.number().int().min(0).max(500000000).optional().default(0),
+    allowFreeze: z.boolean().default(true),
+    maxFreezeDays: z.coerce.number().int().min(0).max(180).default(30),
+    description: z.string().trim().max(400).optional().default(''),
+    isOffer: z.boolean().default(false),
+    startDate: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'تاريخ البداية غير صالح')
+      .optional()
+      .default(''),
+    endDate: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'تاريخ النهاية غير صالح')
+      .optional()
+      .default(''),
+    isActive: z.boolean().default(true),
+  })
+  .refine(
+    (data) => !data.startDate || !data.endDate || data.endDate >= data.startDate,
+    { message: 'تاريخ النهاية يجب أن يكون بعد أو مساوياً لتاريخ البداية.', path: ['endDate'] }
+  );
 
 export const visitSchema = z.object({
   visitType: z.enum(['initial', 'followup']),
@@ -249,6 +281,7 @@ export const prescriptionSchema = z.object({
 
 export const injectionSchema = z.object({
   prescriptionId: z.string().trim().min(1, 'اختر وصفة نشطة').max(128),
+  stockBatchId: z.string().trim().min(1, 'اختر تشغيلة مسجلة غير منتهية وغير محجورة').max(128),
   batchNumber: z.string().trim().min(2, 'رقم التشغيلة مطلوب').max(80),
   expiryDate: ymdSchema,
   injectionDate: ymdSchema,

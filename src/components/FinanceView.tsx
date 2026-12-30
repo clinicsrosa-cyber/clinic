@@ -11,6 +11,7 @@ import {
   X,
   Lock,
   Trash2,
+  MessageCircle,
 } from 'lucide-react';
 import { useItqan } from '../context/ItqanContext';
 import { getRoleMeta } from '../lib/rbac';
@@ -25,6 +26,7 @@ import { couponSchema, paymentSchema, refundSchema } from '../lib/validation';
 import { addDaysYmd } from '../lib/clinical';
 import { todayYmd } from '../lib/seedData';
 import type { InstallmentRecord, Invoice, InvoiceItem, PaymentMethod } from '../types/domain';
+import { WhatsAppActionModal } from './WhatsAppActionModal';
 
 interface Props {
   onOpenPatient: (patientId: string) => void;
@@ -115,6 +117,7 @@ export function FinanceView({ onOpenPatient }: Props) {
   // Print modal (Thermal 80mm / A4)
   const [printInv, setPrintInv] = useState<Invoice | null>(null);
   const [printMode, setPrintMode] = useState<'thermal' | 'a4'>('thermal');
+  const [waInv, setWaInv] = useState<Invoice | null>(null);
 
   // Coupon modal (management only)
   const [cpnOpen, setCpnOpen] = useState(false);
@@ -523,10 +526,20 @@ export function FinanceView({ onOpenPatient }: Props) {
                     <button
                       type="button"
                       onClick={() => openPayModal(inv)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#1F7A70] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#0B3F3A] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
                     >
                       <Banknote className="h-3.5 w-3.5" />
                       <span>تسجيل دفعة</span>
+                    </button>
+                  )}
+                  {inv.remainingPiasters > 0 && inv.status !== 'cancelled' && inv.status !== 'refunded' && (
+                    <button
+                      type="button"
+                      onClick={() => setWaInv(inv)}
+                      className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#DCE2D8] bg-white px-3 py-1.5 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] cursor-pointer"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>تذكير واتساب</span>
                     </button>
                   )}
                   <button
@@ -1020,12 +1033,27 @@ export function FinanceView({ onOpenPatient }: Props) {
                 </div>
               )}
               <div className="text-center text-[10px] text-[#8896AA] pt-2">
-                شكراً لاختياركم مركز إتقان — نتمنى لكم دوام الصحة والعافية
+                شكراً لاختياركم عيادات روزا — نتمنى لكم دوام الصحة والعافية
               </div>
             </div>
           </div>
         </div>
       )}
+
+      {waInv && (() => {
+        const patient = activePatients.find((p) => p.id === waInv.patientId);
+        if (!patient) return null;
+        return (
+          <WhatsAppActionModal
+            patient={patient}
+            initialType="balance"
+            branchName={branches.find((b) => b.id === waInv.branchId)?.name}
+            remainingPiasters={waInv.remainingPiasters}
+            invoiceNo={waInv.invoiceNo}
+            onClose={() => setWaInv(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

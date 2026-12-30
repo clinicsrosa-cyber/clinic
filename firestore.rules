@@ -180,7 +180,7 @@ service cloud.firestore {
 
     function isValidPatient(data, centerId) {
       return data.keys().hasAll(['centerId', 'branchId', 'fileNo', 'fullName', 'phone', 'gender', 'status', 'createdAt', 'updatedAt', 'createdBy'])
-        && data.keys().hasOnly(['centerId', 'branchId', 'fileNo', 'fullName', 'phone', 'secondaryPhone', 'nationalIdLast4', 'gender', 'birthDate', 'city', 'source', 'emergencyName', 'emergencyPhone', 'notes', 'status', 'mergedIntoId', 'hasActiveContraindication', 'hasSignedPrivacyConsent', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'fileNo', 'fullName', 'phone', 'secondaryPhone', 'nationalIdLast4', 'gender', 'birthDate', 'city', 'source', 'offerId', 'offerName', 'whatsappConsent', 'whatsappConsentAt', 'emergencyName', 'emergencyPhone', 'notes', 'status', 'mergedIntoId', 'hasActiveContraindication', 'hasSignedPrivacyConsent', 'createdAt', 'updatedAt', 'createdBy'])
         && data.centerId == centerId
         && isValidId(data.branchId)
         && data.fileNo is string && data.fileNo.size() >= 3 && data.fileNo.size() <= 32
@@ -192,6 +192,10 @@ service cloud.firestore {
         && isValidOptionalString(data, 'birthDate', 12)
         && isValidOptionalString(data, 'city', 80)
         && isValidOptionalString(data, 'source', 60)
+        && isValidOptionalString(data, 'offerId', 128)
+        && isValidOptionalString(data, 'offerName', 120)
+        && (!('whatsappConsent' in data) || data.whatsappConsent is bool)
+        && isValidOptionalString(data, 'whatsappConsentAt', 40)
         && isValidOptionalString(data, 'emergencyName', 120)
         && isValidOptionalString(data, 'emergencyPhone', 20)
         && isValidOptionalString(data, 'notes', 1000)
@@ -754,7 +758,49 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // 10b. Prescriptions (Mounjaro & medical prescriptions — DOCTOR & SYSTEM_ADMIN WRITE ONLY; no hard delete)
+      // Shared date & path helpers for strict server-time expiry and atomic cross-document rules
+      function pad2(n) {
+        return n < 10 ? ('0' + string(n)) : string(n);
+      }
+
+      function requestDateYmd() {
+        return string(request.time.year()) + '-' + pad2(request.time.month()) + '-' + pad2(request.time.day());
+      }
+
+      function prescriptionPath(cId, rxId) {
+        return /databases/$(database)/documents/centers/$(cId)/prescriptions/$(rxId);
+      }
+
+      function stockBatchPath(cId, batId) {
+        return /databases/$(database)/documents/centers/$(cId)/stockBatches/$(batId);
+      }
+
+      function patientPackagePath(cId, pkgId) {
+        return /databases/$(database)/documents/centers/$(cId)/patientPackages/$(pkgId);
+      }
+
+      function sessionPath(cId, sesId) {
+        return /databases/$(database)/documents/centers/$(cId)/sessions/$(sesId);
+      }
+
+      function isValidPackageSessionLink(cId, pkgId, afterData, beforeData) {
+        let sesId = afterData.lastSessionId;
+        let sPath = sessionPath(cId, sesId);
+        let ses = getAfter(sPath).data;
+        return sesId is string
+          && sesId.matches('^ses_[a-f0-9]{16}$')
+          && (!('lastSessionId' in beforeData) || sesId != beforeData.lastSessionId)
+          && !exists(sPath)
+          && existsAfter(sPath)
+          && ses.centerId == cId
+          && ses.branchId == beforeData.branchId
+          && ses.patientId == beforeData.patientId
+          && ses.patientPackageId == pkgId
+          && ses.createdAt == request.time
+          && ses.createdBy == request.auth.uid;
+      }
+
+      // 10b. Prescriptions (Mounjaro & medical prescriptions — DOCTOR & SYSTEM_ADMIN WRITE ONLY; dose & medication IMMUTABLE; no hard delete)
       match /prescriptions/{rxId} {
         allow get: if isValidId(centerId) && isValidId(rxId)
           && isMedicalRole(centerId) && inSameBranch(centerId, existing().branchId);
@@ -769,20 +815,25 @@ service cloud.firestore {
           && incoming().doseText is string && incoming().doseText.size() >= 1 && incoming().doseText.size() <= 80
           && incoming().contraindicationConfirmed == true
           && incoming().status in ['active', 'paused', 'completed', 'stopped'];
+        // Dose & medication CANNOT be edited after creation — any change requires issuing a NEW prescription.
         allow update: if isValidId(centerId) && isValidId(rxId)
           && hasRole(centerId, ['system_admin', 'doctor'])
           && inSameBranch(centerId, existing().branchId)
-          && preservesBranchOrAdmin(centerId)
           && incoming().centerId == centerId
+          && incoming().branchId == existing().branchId
           && incoming().patientId == existing().patientId
+          && incoming().medicationName == existing().medicationName
+          && incoming().doseText == existing().doseText
+          && incoming().contraindicationConfirmed == existing().contraindicationConfirmed
           && incoming().createdAt == existing().createdAt
           && incoming().createdBy == existing().createdBy
           && incoming().updatedAt == request.time
-          && incoming().status in ['active', 'paused', 'completed', 'stopped'];
+          && incoming().status in ['active', 'paused', 'completed', 'stopped']
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'stopReason', 'notes', 'updatedAt']);
         allow delete: if false;
       }
 
-      // 10c. Injections (Mounjaro dispensing — DOCTOR & SYSTEM_ADMIN ONLY; blocks expired batches; no hard delete)
+      // 10c. Injections (Mounjaro dispensing — DOCTOR & SYSTEM_ADMIN ONLY; active same-patient Rx + unexpired non-quarantined stockBatch read directly from batch doc)
       match /injections/{injId} {
         allow get: if isValidId(centerId) && isValidId(injId)
           && isMedicalRole(centerId) && inSameBranch(centerId, existing().branchId);
@@ -794,26 +845,42 @@ service cloud.firestore {
           && inSameBranch(centerId, incoming().branchId)
           && incoming().patientId is string && isValidId(incoming().patientId)
           && incoming().prescriptionId is string && isValidId(incoming().prescriptionId)
+          && incoming().stockBatchId is string && isValidId(incoming().stockBatchId)
           && incoming().doseText is string && incoming().doseText.size() >= 1 && incoming().doseText.size() <= 80
           && incoming().batchNumber is string && incoming().batchNumber.size() >= 2 && incoming().batchNumber.size() <= 80
           && incoming().injectionDate is string && incoming().injectionDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && incoming().expiryDate is string && incoming().expiryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && incoming().expiryDate >= incoming().injectionDate;
-        // Doctors may update side-effect logs without changing dose, batch, expiryDate, or prescriptionId
+          && exists(prescriptionPath(centerId, incoming().prescriptionId))
+          && get(prescriptionPath(centerId, incoming().prescriptionId)).data.status == 'active'
+          && get(prescriptionPath(centerId, incoming().prescriptionId)).data.patientId == incoming().patientId
+          && get(prescriptionPath(centerId, incoming().prescriptionId)).data.branchId == incoming().branchId
+          && incoming().doseText == get(prescriptionPath(centerId, incoming().prescriptionId)).data.doseText
+          && exists(stockBatchPath(centerId, incoming().stockBatchId))
+          && get(stockBatchPath(centerId, incoming().stockBatchId)).data.branchId == incoming().branchId
+          && get(stockBatchPath(centerId, incoming().stockBatchId)).data.quarantined == false
+          && get(stockBatchPath(centerId, incoming().stockBatchId)).data.quantity > 0
+          && get(stockBatchPath(centerId, incoming().stockBatchId)).data.expiryDate >= requestDateYmd()
+          && incoming().expiryDate == get(stockBatchPath(centerId, incoming().stockBatchId)).data.expiryDate
+          && incoming().batchNumber == get(stockBatchPath(centerId, incoming().stockBatchId)).data.batchNumber;
+        // Doctors may update side-effect logs only; dose, batch, stockBatchId, expiryDate & prescriptionId strictly immutable
         allow update: if isValidId(centerId) && isValidId(injId)
           && hasRole(centerId, ['system_admin', 'doctor'])
           && inSameBranch(centerId, existing().branchId)
-          && preservesBranchOrAdmin(centerId)
           && incoming().centerId == centerId
+          && incoming().branchId == existing().branchId
           && incoming().patientId == existing().patientId
           && incoming().prescriptionId == existing().prescriptionId
+          && incoming().stockBatchId == existing().stockBatchId
           && incoming().doseText == existing().doseText
           && incoming().batchNumber == existing().batchNumber
           && incoming().expiryDate == existing().expiryDate
           && incoming().injectionDate == existing().injectionDate
           && incoming().createdAt == existing().createdAt
           && incoming().createdBy == existing().createdBy
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'sideEffects', 'sideEffectSeverity', 'sideEffectNotes', 'notes', 'updatedAt'
+          ]);
         allow delete: if false;
       }
 
@@ -837,7 +904,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // 10e. Patient Packages (branch-isolated; transfer between branches by management only; inventory denied; no hard delete)
+      // 10e. Patient Packages (balance strictly paired with atomic session create; reception/specialist CANNOT raise balance; no hard delete)
       match /patientPackages/{pkgId} {
         allow get: if isValidId(centerId) && isValidId(pkgId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
@@ -849,8 +916,12 @@ service cloud.firestore {
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
           && isValidBaseRecord(incoming(), centerId)
           && inSameBranch(centerId, incoming().branchId)
-          && incoming().remainingSessions is int && incoming().remainingSessions >= 0
-          && incoming().usedSessions is int && incoming().usedSessions >= 0
+          && incoming().patientId is string && isValidId(incoming().patientId)
+          && incoming().totalSessions is int && incoming().totalSessions >= 1
+          && incoming().usedSessions == 0
+          && incoming().remainingSessions == incoming().totalSessions
+          && !('lastSessionId' in incoming())
+          && incoming().expiryDate is string && incoming().expiryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && incoming().status in ['active', 'frozen', 'expired', 'completed', 'cancelled'];
         allow update: if isValidId(centerId) && isValidId(pkgId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
@@ -860,14 +931,36 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().createdBy == existing().createdBy
           && incoming().updatedAt == request.time
+          && incoming().totalSessions == existing().totalSessions
           && incoming().remainingSessions is int && incoming().remainingSessions >= 0
-          && incoming().usedSessions is int && incoming().usedSessions >= 0
+          && incoming().remainingSessions <= existing().totalSessions
+          && incoming().usedSessions is int && incoming().usedSessions >= existing().usedSessions
+          && incoming().usedSessions <= existing().totalSessions
+          && (incoming().usedSessions + incoming().remainingSessions) == existing().totalSessions
           && incoming().status in ['active', 'frozen', 'expired', 'completed', 'cancelled']
-          && (incoming().branchId == existing().branchId || isManagement(centerId));
+          && (
+            // Mode A: Atomic single-session deduction (-1 remaining, +1 used) paired with brand-new session doc
+            (incoming().remainingSessions == existing().remainingSessions - 1
+              && incoming().usedSessions == existing().usedSessions + 1
+              && existing().status == 'active'
+              && existing().remainingSessions > 0
+              && existing().expiryDate >= requestDateYmd()
+              && incoming().branchId == existing().branchId
+              && incoming().status == (incoming().remainingSessions == 0 ? 'completed' : 'active')
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'usedSessions', 'remainingSessions', 'status', 'lastSessionId', 'updatedAt'
+              ])
+              && isValidPackageSessionLink(centerId, pkgId, incoming(), existing()))
+            // Mode B: Non-deduction update (freeze/unfreeze/transfer/cancel) — ZERO balance change allowed
+            || (incoming().remainingSessions == existing().remainingSessions
+              && incoming().usedSessions == existing().usedSessions
+              && incoming().get('lastSessionId', '') == existing().get('lastSessionId', '')
+              && (incoming().branchId == existing().branchId || isManagement(centerId)))
+          );
         allow delete: if false;
       }
 
-      // 10f. Sessions (immutable create-only deduction record; deterministic ID prevents double deduction!)
+      // 10f. Sessions (immutable create-only deduction record; deterministic ID + mandatory atomic package deduction)
       match /sessions/{sessionId} {
         allow get: if isValidId(centerId) && isValidId(sessionId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
@@ -880,8 +973,19 @@ service cloud.firestore {
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist'])
           && isValidBaseRecord(incoming(), centerId)
           && inSameBranch(centerId, incoming().branchId)
+          && incoming().patientId is string && isValidId(incoming().patientId)
           && incoming().patientPackageId is string && isValidId(incoming().patientPackageId)
-          && incoming().idempotencyKey is string && incoming().idempotencyKey.size() >= 3 && incoming().idempotencyKey.size() <= 160;
+          && incoming().idempotencyKey is string && incoming().idempotencyKey.size() >= 3 && incoming().idempotencyKey.size() <= 160
+          && exists(patientPackagePath(centerId, incoming().patientPackageId))
+          && get(patientPackagePath(centerId, incoming().patientPackageId)).data.status == 'active'
+          && get(patientPackagePath(centerId, incoming().patientPackageId)).data.remainingSessions > 0
+          && get(patientPackagePath(centerId, incoming().patientPackageId)).data.expiryDate >= requestDateYmd()
+          && get(patientPackagePath(centerId, incoming().patientPackageId)).data.patientId == incoming().patientId
+          && get(patientPackagePath(centerId, incoming().patientPackageId)).data.branchId == incoming().branchId
+          && getAfter(patientPackagePath(centerId, incoming().patientPackageId)).data.lastSessionId == sessionId
+          && getAfter(patientPackagePath(centerId, incoming().patientPackageId)).data.remainingSessions == get(patientPackagePath(centerId, incoming().patientPackageId)).data.remainingSessions - 1
+          && getAfter(patientPackagePath(centerId, incoming().patientPackageId)).data.usedSessions == get(patientPackagePath(centerId, incoming().patientPackageId)).data.usedSessions + 1
+          && getAfter(patientPackagePath(centerId, incoming().patientPackageId)).data.updatedAt == request.time;
         allow update, delete: if false;
       }
 
@@ -973,6 +1077,44 @@ service cloud.firestore {
       }
 
       // 12. Reception + Management Financial Collections (invoices, installments, payments, cashDrawers — no hard delete)
+      function invoicePath(cId, invId) {
+        return /databases/$(database)/documents/centers/$(cId)/invoices/$(invId);
+      }
+
+      function paymentPath(cId, payId) {
+        return /databases/$(database)/documents/centers/$(cId)/payments/$(payId);
+      }
+
+      function isValidInvoicePaymentLink(cId, invId, afterData, beforeData) {
+        let delta = afterData.paidPiasters - beforeData.paidPiasters;
+        let payId = afterData.lastPaymentId;
+        let pPath = paymentPath(cId, payId);
+        let pay = getAfter(pPath).data;
+        return delta > 0
+          && payId is string
+          && isValidId(payId)
+          && (!('lastPaymentId' in beforeData) || payId != beforeData.lastPaymentId)
+          && !exists(pPath)
+          && existsAfter(pPath)
+          && pay.centerId == cId
+          && pay.branchId == beforeData.branchId
+          && pay.invoiceId == invId
+          && pay.patientId == beforeData.patientId
+          && pay.amountPiasters == delta
+          && pay.createdAt == request.time
+          && pay.createdBy == request.auth.uid;
+      }
+
+      function isValidInvoiceDiscountTransition(afterData, beforeData) {
+        let expectedTotal = afterData.discountStatus == 'approved'
+          ? (beforeData.subtotalPiasters - beforeData.discountPiasters)
+          : beforeData.subtotalPiasters;
+        return beforeData.discountStatus == 'pending'
+          && afterData.discountStatus in ['approved', 'rejected']
+          && afterData.totalPiasters == expectedTotal
+          && afterData.remainingPiasters == expectedTotal - beforeData.paidPiasters;
+      }
+
       match /invoices/{invoiceId} {
         allow get: if isValidId(centerId) && isValidId(invoiceId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, existing().branchId);
@@ -981,27 +1123,80 @@ service cloud.firestore {
         allow create: if isValidId(centerId) && isValidId(invoiceId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
           && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
+          && incoming().patientId is string && isValidId(incoming().patientId)
+          && incoming().subtotalPiasters is int && incoming().subtotalPiasters >= 0
+          && incoming().discountPiasters is int && incoming().discountPiasters >= 0
+          && incoming().discountPiasters <= incoming().subtotalPiasters
           && incoming().totalPiasters is int && incoming().totalPiasters >= 0
-          && incoming().paidPiasters is int && incoming().paidPiasters >= 0
+          && incoming().totalPiasters <= incoming().subtotalPiasters
+          && incoming().paidPiasters == 0
           && incoming().refundedPiasters == 0
-          && incoming().status in ['unpaid', 'partial', 'paid', 'refunded', 'cancelled']
-          && (isManagement(centerId) || incoming().discountPiasters == 0 || incoming().couponCode.size() > 0 || incoming().discountStatus == 'pending');
+          && !('lastPaymentId' in incoming())
+          && incoming().remainingPiasters == incoming().totalPiasters
+          && incoming().status == (incoming().totalPiasters == 0 ? 'paid' : 'unpaid')
+          && incoming().discountStatus in ['none', 'pending', 'approved']
+          && (
+            (incoming().discountStatus == 'none'
+              && incoming().discountPiasters == 0
+              && incoming().totalPiasters == incoming().subtotalPiasters)
+            || (incoming().discountStatus == 'pending'
+              && incoming().discountPiasters > 0
+              && incoming().totalPiasters == incoming().subtotalPiasters)
+            || (incoming().discountStatus == 'approved'
+              && incoming().totalPiasters == incoming().subtotalPiasters - incoming().discountPiasters
+              && (isManagement(centerId)
+                  || (incoming().get('couponCode', '') is string && incoming().get('couponCode', '').size() > 0)))
+          );
         allow update: if isValidId(centerId) && isValidId(invoiceId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
           && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
-          && incoming().centerId == centerId && incoming().patientId == existing().patientId
-          && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy
+          && incoming().centerId == centerId
+          && incoming().patientId == existing().patientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
           && incoming().updatedAt == request.time
+          && incoming().subtotalPiasters == existing().subtotalPiasters
+          && incoming().paidPiasters is int
+          && incoming().paidPiasters >= existing().paidPiasters
+          && incoming().paidPiasters <= incoming().totalPiasters
+          && incoming().refundedPiasters is int
+          && incoming().refundedPiasters >= existing().refundedPiasters
           && incoming().refundedPiasters <= incoming().paidPiasters
-          && (isManagement(centerId)
-              || (incoming().refundedPiasters == existing().refundedPiasters
-                  && incoming().discountStatus == existing().discountStatus
-                  && incoming().discountPiasters == existing().discountPiasters));
+          && incoming().remainingPiasters == incoming().totalPiasters - incoming().paidPiasters
+          && incoming().status in ['unpaid', 'partial', 'paid', 'refunded', 'cancelled']
+          && (
+            (incoming().paidPiasters == existing().paidPiasters
+              && incoming().get('lastPaymentId', '') == existing().get('lastPaymentId', ''))
+            || (incoming().paidPiasters > existing().paidPiasters
+              && existing().status != 'cancelled'
+              && existing().discountStatus != 'pending'
+              && incoming().status == (incoming().remainingPiasters == 0 ? 'paid' : 'partial')
+              && isValidInvoicePaymentLink(centerId, invoiceId, incoming(), existing()))
+          )
+          && (
+            (isManagement(centerId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paidPiasters', 'remainingPiasters', 'status', 'lastPaymentId',
+                'refundedPiasters', 'discountStatus', 'discountApprovedBy',
+                'totalPiasters', 'notes', 'updatedAt'
+              ])
+              && (
+                (incoming().totalPiasters == existing().totalPiasters
+                  && incoming().discountStatus == existing().discountStatus)
+                || (incoming().paidPiasters == existing().paidPiasters
+                  && isValidInvoiceDiscountTransition(incoming(), existing()))
+              ))
+            || (!isManagement(centerId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paidPiasters', 'remainingPiasters', 'status', 'lastPaymentId', 'updatedAt'
+              ])
+              && incoming().paidPiasters > existing().paidPiasters)
+          );
         allow delete: if false;
       }
 
       match /payments/{paymentId} {
-        // Append-only payment ledger — NO updates or deletes allowed.
+        // Append-only payment ledger — NO updates or deletes allowed; MUST atomically pair with invoice update.
         allow get: if isValidId(centerId) && isValidId(paymentId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, existing().branchId);
         allow list: if isValidId(centerId)
@@ -1010,8 +1205,19 @@ service cloud.firestore {
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
           && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
           && incoming().invoiceId is string && isValidId(incoming().invoiceId)
+          && incoming().patientId is string && isValidId(incoming().patientId)
           && incoming().method in ['cash', 'visa']
-          && incoming().amountPiasters is int && incoming().amountPiasters > 0;
+          && incoming().amountPiasters is int && incoming().amountPiasters > 0
+          && exists(invoicePath(centerId, incoming().invoiceId))
+          && get(invoicePath(centerId, incoming().invoiceId)).data.branchId == incoming().branchId
+          && get(invoicePath(centerId, incoming().invoiceId)).data.patientId == incoming().patientId
+          && get(invoicePath(centerId, incoming().invoiceId)).data.status != 'cancelled'
+          && get(invoicePath(centerId, incoming().invoiceId)).data.discountStatus != 'pending'
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.lastPaymentId == paymentId
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.totalPiasters == get(invoicePath(centerId, incoming().invoiceId)).data.totalPiasters
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters == get(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters + incoming().amountPiasters
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.remainingPiasters == getAfter(invoicePath(centerId, incoming().invoiceId)).data.totalPiasters - getAfter(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.updatedAt == request.time;
         allow update, delete: if false;
       }
 
@@ -1103,6 +1309,7 @@ service cloud.firestore {
             (isInventoryRole(centerId) && preservesBranchOrAdmin(centerId))
             || (hasRole(centerId, ['doctor'])
                 && existing().quarantined == false
+                && existing().expiryDate >= requestDateYmd()
                 && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt'])
                 && incoming().quantity < existing().quantity)
           );

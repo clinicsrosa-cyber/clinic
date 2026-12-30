@@ -20,6 +20,7 @@ import {
   query,
   where,
   getDocs,
+  writeBatch,
 } from 'firebase/firestore';
 
 const PROJECT_ID = 'itqan-rules-test';
@@ -628,7 +629,34 @@ try {
       totalSessions: 8,
       usedSessions: 0,
       remainingSessions: 8,
+      expiryDate: '2028-06-30',
       status: 'active',
+      createdAt: ts,
+      updatedAt: ts,
+      createdBy: 'uid-console-admin',
+    });
+    await setDoc(doc(db, `centers/${CENTER_A}/patientPackages/ppkg-expired`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      totalSessions: 4,
+      usedSessions: 0,
+      remainingSessions: 4,
+      expiryDate: '2025-01-01',
+      status: 'active',
+      createdAt: ts,
+      updatedAt: ts,
+      createdBy: 'uid-console-admin',
+    });
+    await setDoc(doc(db, `centers/${CENTER_A}/patientPackages/ppkg-frozen`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      totalSessions: 4,
+      usedSessions: 0,
+      remainingSessions: 4,
+      expiryDate: '2028-06-30',
+      status: 'frozen',
       createdAt: ts,
       updatedAt: ts,
       createdBy: 'uid-console-admin',
@@ -651,6 +679,78 @@ try {
       doseText: 'manual-doc-dose',
       contraindicationConfirmed: true,
       status: 'active',
+      createdAt: ts,
+      updatedAt: ts,
+      createdBy: 'uid-console-admin',
+    });
+    await setDoc(doc(db, `centers/${CENTER_A}/prescriptions/rx-stopped`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      medicationName: 'Mounjaro (Tirzepatide)',
+      doseText: 'manual-physician-dose',
+      contraindicationConfirmed: true,
+      status: 'stopped',
+      createdAt: ts,
+      updatedAt: ts,
+      createdBy: 'uid-console-admin',
+    });
+    await setDoc(doc(db, `centers/${CENTER_A}/prescriptions/rx-other-pt`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-other',
+      medicationName: 'Mounjaro (Tirzepatide)',
+      doseText: 'manual-physician-dose',
+      contraindicationConfirmed: true,
+      status: 'active',
+      createdAt: ts,
+      updatedAt: ts,
+      createdBy: 'uid-console-admin',
+    });
+    await setDoc(doc(db, `centers/${CENTER_A}/stockBatches/bat-mj-ok`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      itemId: 'itm-mj',
+      batchNumber: 'LOT-VALID-01',
+      expiryDate: '2028-06-30',
+      quantity: 5,
+      quarantined: false,
+      createdAt: ts,
+      updatedAt: ts,
+      createdBy: 'uid-console-admin',
+    });
+    await setDoc(doc(db, `centers/${CENTER_A}/stockBatches/bat-mj-exp`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      itemId: 'itm-mj',
+      batchNumber: 'LOT-EXP-99',
+      expiryDate: '2025-10-01',
+      quantity: 5,
+      quarantined: false,
+      createdAt: ts,
+      updatedAt: ts,
+      createdBy: 'uid-console-admin',
+    });
+    await setDoc(doc(db, `centers/${CENTER_A}/stockBatches/bat-mj-quar`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      itemId: 'itm-mj',
+      batchNumber: 'LOT-QUAR-01',
+      expiryDate: '2028-06-30',
+      quantity: 5,
+      quarantined: true,
+      createdAt: ts,
+      updatedAt: ts,
+      createdBy: 'uid-console-admin',
+    });
+    await setDoc(doc(db, `centers/${CENTER_A}/stockBatches/bat-mj-zero`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      itemId: 'itm-mj',
+      batchNumber: 'LOT-ZERO-01',
+      expiryDate: '2028-06-30',
+      quantity: 0,
+      quarantined: false,
       createdAt: ts,
       updatedAt: ts,
       createdBy: 'uid-console-admin',
@@ -687,7 +787,8 @@ try {
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/packageTemplates/tpl-1`)));
   });
 
-  await check('Phase 2B patientPackages: same-branch create/read; transfer management-only; inventory & cross-branch & delete denied', async () => {
+  await check('Phase 2B patientPackages & sessions: atomic -1 deduction paired with new ses_<16-hex>; balance raise, solo session, solo deduct, wrong patient, expired/frozen, replay & delete denied', async () => {
+    // Valid initial package: usedSessions=0, remainingSessions=totalSessions, valid expiryDate
     await assertSucceeds(setDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
@@ -695,6 +796,34 @@ try {
       totalSessions: 6,
       usedSessions: 0,
       remainingSessions: 6,
+      expiryDate: '2028-06-30',
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    // Exploit: create package with usedSessions > 0 or remaining != totalSessions
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-bad-init-1`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      totalSessions: 6,
+      usedSessions: 1,
+      remainingSessions: 5,
+      expiryDate: '2028-06-30',
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-bad-init-2`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      totalSessions: 6,
+      usedSessions: 0,
+      remainingSessions: 10,
+      expiryDate: '2028-06-30',
       status: 'active',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -702,52 +831,221 @@ try {
     }));
     await assertFails(getDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-nasr`)));
     await assertFails(getDoc(doc(invDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`)));
-    // Reception cannot transfer branch
+
+    // Exploit: reception or specialist increases remainingSessions (6 -> 7)
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+      remainingSessions: 7,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(specDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+      remainingSessions: 7,
+      updatedAt: serverTimestamp(),
+    }));
+    // Exploit: reception decreases remainingSessions by 1 WITHOUT creating a session doc
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+      usedSessions: 1,
+      remainingSessions: 5,
+      lastSessionId: 'ses_aaaaaaaaaaaa0001',
+      status: 'active',
+      updatedAt: serverTimestamp(),
+    }));
+    // Exploit: standalone session WITHOUT deducting package balance
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/sessions/ses_aaaaaaaaaaaa0002`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      patientPackageId: 'ppkg-maadi-1',
+      idempotencyKey: 'appt_solo',
+      serviceName: 'جلسة كرايو',
+      sessionDate: '2026-12-30',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    // Exploit: deduct by 2 in one batch with a single session doc
+    {
+      const badBatch = writeBatch(recDb);
+      const badSesId = 'ses_bbbbbbbbbbbb0001';
+      badBatch.set(doc(recDb, `centers/${CENTER_A}/sessions/${badSesId}`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        patientPackageId: 'ppkg-maadi-1',
+        idempotencyKey: 'appt_two',
+        serviceName: 'جلسة كرايو',
+        sessionDate: '2026-12-30',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      badBatch.update(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+        usedSessions: 2,
+        remainingSessions: 4,
+        lastSessionId: badSesId,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(badBatch.commit());
+    }
+    // Exploit: deduct session for wrong patientId
+    {
+      const wrongPtBatch = writeBatch(recDb);
+      const sesId = 'ses_cccccccccccc0001';
+      wrongPtBatch.set(doc(recDb, `centers/${CENTER_A}/sessions/${sesId}`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-other',
+        patientPackageId: 'ppkg-maadi-1',
+        idempotencyKey: 'appt_wrong_pt',
+        serviceName: 'جلسة كرايو',
+        sessionDate: '2026-12-30',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      wrongPtBatch.update(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+        usedSessions: 1,
+        remainingSessions: 5,
+        lastSessionId: sesId,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(wrongPtBatch.commit());
+    }
+    // Exploit: deduct session from expired package
+    {
+      const expBatch = writeBatch(recDb);
+      const sesId = 'ses_dddddddddddd0001';
+      expBatch.set(doc(recDb, `centers/${CENTER_A}/sessions/${sesId}`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        patientPackageId: 'ppkg-expired',
+        idempotencyKey: 'appt_expired',
+        serviceName: 'جلسة كرايو',
+        sessionDate: '2026-12-30',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      expBatch.update(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-expired`), {
+        usedSessions: 1,
+        remainingSessions: 3,
+        lastSessionId: sesId,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(expBatch.commit());
+    }
+    // Exploit: deduct session from frozen package
+    {
+      const frzBatch = writeBatch(recDb);
+      const sesId = 'ses_eeeeeeeeeeee0001';
+      frzBatch.set(doc(recDb, `centers/${CENTER_A}/sessions/${sesId}`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        patientPackageId: 'ppkg-frozen',
+        idempotencyKey: 'appt_frozen',
+        serviceName: 'جلسة كرايو',
+        sessionDate: '2026-12-30',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      frzBatch.update(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-frozen`), {
+        usedSessions: 1,
+        remainingSessions: 3,
+        lastSessionId: sesId,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(frzBatch.commit());
+    }
+    // Exploit: malformed session ID even with atomic batch
+    {
+      const badIdBatch = writeBatch(recDb);
+      badIdBatch.set(doc(recDb, `centers/${CENTER_A}/sessions/ses_bad`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        patientPackageId: 'ppkg-maadi-1',
+        idempotencyKey: 'appt_bad_id',
+        serviceName: 'جلسة كرايو',
+        sessionDate: '2026-12-30',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      badIdBatch.update(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+        usedSessions: 1,
+        remainingSessions: 5,
+        lastSessionId: 'ses_bad',
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(badIdBatch.commit());
+    }
+
+    // Valid: atomic writeBatch creating ses_<16-hex> + decrementing package by exactly 1
+    const validSesId = 'ses_0123456789abcdef';
+    {
+      const okBatch = writeBatch(recDb);
+      okBatch.set(doc(recDb, `centers/${CENTER_A}/sessions/${validSesId}`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        patientPackageId: 'ppkg-maadi-1',
+        idempotencyKey: 'appt_apt-100',
+        serviceName: 'جلسة كرايو',
+        sessionDate: '2026-12-30',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      okBatch.update(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+        usedSessions: 1,
+        remainingSessions: 5,
+        lastSessionId: validSesId,
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(okBatch.commit());
+    }
+    // Exploit: replay lastSessionId to deduct again
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+      usedSessions: 2,
+      remainingSessions: 4,
+      lastSessionId: validSesId,
+      status: 'active',
+      updatedAt: serverTimestamp(),
+    }));
+    // Valid Mode B: freeze/unfreeze with ZERO balance change
+    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+      status: 'frozen',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
+      status: 'active',
+      updatedAt: serverTimestamp(),
+    }));
+    // Reception cannot transfer branch; management can (Mode B with unchanged balance)
     await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
       branchId: 'br-nasr',
       updatedAt: serverTimestamp(),
     }));
-    // Management can transfer branch
     await assertSucceeds(updateDoc(doc(bmDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`), {
       branchId: 'br-nasr',
       updatedAt: serverTimestamp(),
     }));
-    await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`)));
-  });
-
-  await check('Phase 2B sessions: deterministic ses_<16-hex> create ok; malformed ID, update, delete & inventory denied', async () => {
-    const validSesId = 'ses_0123456789abcdef';
-    await assertSucceeds(setDoc(doc(recDb, `centers/${CENTER_A}/sessions/${validSesId}`), {
-      centerId: CENTER_A,
-      branchId: 'br-maadi',
-      patientId: 'pt-maadi',
-      patientPackageId: 'ppkg-maadi-1',
-      idempotencyKey: 'appt_apt-100',
-      serviceName: 'جلسة كرايو',
-      sessionDate: '2026-12-27',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      createdBy: 'uid-rec-maadi',
-    }));
-    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/sessions/ses_bad`), {
-      centerId: CENTER_A,
-      branchId: 'br-maadi',
-      patientId: 'pt-maadi',
-      patientPackageId: 'ppkg-maadi-1',
-      idempotencyKey: 'appt_apt-101',
-      serviceName: 'جلسة كرايو',
-      sessionDate: '2026-12-27',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      createdBy: 'uid-rec-maadi',
-    }));
-    // Immutability guarantees no double-deduction or tampering
+    // Immutability & no hard delete
     await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/sessions/${validSesId}`), {
       notes: 'tampered',
       updatedAt: serverTimestamp(),
     }));
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/sessions/${validSesId}`)));
     await assertFails(getDoc(doc(invDb, `centers/${CENTER_A}/sessions/${validSesId}`)));
+    await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/patientPackages/ppkg-maadi-1`)));
   });
 
   await check('Phase 2B medical sub-collections: doctor & specialist ok; reception, BM, inventory, cross-branch & delete denied', async () => {
@@ -770,7 +1068,7 @@ try {
     await assertFails(getDoc(doc(docDb, `centers/${CENTER_A}/visits/vis-nasr`)));
   });
 
-  await check('Phase 2B prescriptions: doctor write only with contraindicationConfirmed=true; specialist/reception/BM/inventory & delete denied', async () => {
+  await check('Phase 2B prescriptions: doctor write only; doseText & medicationName IMMUTABLE after creation; status/stopReason/notes allowed; delete denied', async () => {
     await assertSucceeds(setDoc(doc(docDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
@@ -782,6 +1080,34 @@ try {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       createdBy: 'uid-doc-maadi',
+    }));
+    // Valid update: status / stopReason / notes only
+    await assertSucceeds(updateDoc(doc(docDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`), {
+      status: 'paused',
+      stopReason: 'متابعة تحاليل',
+      notes: 'تقييم بعد أسبوع',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(docDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`), {
+      status: 'active',
+      updatedAt: serverTimestamp(),
+    }));
+    // Exploit: doctor & system_admin CANNOT edit doseText or medicationName (must issue new prescription)
+    await assertFails(updateDoc(doc(docDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`), {
+      doseText: 'tampered-dose',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`), {
+      doseText: 'admin-tampered-dose',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(docDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`), {
+      medicationName: 'Other Drug',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`), {
+      medicationName: 'Admin Other Drug',
+      updatedAt: serverTimestamp(),
     }));
     // Specialist may read but CANNOT prescribe
     await assertSucceeds(getDoc(doc(specDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`)));
@@ -830,17 +1156,18 @@ try {
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/prescriptions/rx-maadi-1`)));
   });
 
-  await check('Phase 2B injections: expired batch HARD-BLOCKED; specialist write denied; dose/batch/expiry immutable; side-effect log update allowed', async () => {
-    // Valid unexpired batch succeeds for doctor
+  await check('Phase 2B injections: requires active same-patient Rx + unexpired non-quarantined positive-qty stockBatch (expiry read from batch doc); forged expiry, wrong patient, quarantined, zero qty & tampering denied', async () => {
+    // Valid unexpired, non-quarantined batch with matching active same-patient Rx succeeds
     await assertSucceeds(setDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-ok`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
       patientId: 'pt-maadi',
       prescriptionId: 'rx-maadi-1',
+      stockBatchId: 'bat-mj-ok',
       doseText: 'manual-physician-dose',
       batchNumber: 'LOT-VALID-01',
-      injectionDate: '2026-12-27',
-      expiryDate: '2027-06-30',
+      injectionDate: '2026-12-30',
+      expiryDate: '2028-06-30',
       sideEffects: [],
       sideEffectSeverity: 'none',
       sideEffectNotes: '',
@@ -848,30 +1175,121 @@ try {
       updatedAt: serverTimestamp(),
       createdBy: 'uid-doc-maadi',
     }));
-    // Expired batch (expiryDate < injectionDate) HARD-BLOCKED even for system_admin
-    await assertFails(setDoc(doc(adminDb, `centers/${CENTER_A}/injections/inj-expired`), {
+    // Exploit: stopped prescription
+    await assertFails(setDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-rx-stopped`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      prescriptionId: 'rx-stopped',
+      stockBatchId: 'bat-mj-ok',
+      doseText: 'manual-physician-dose',
+      batchNumber: 'LOT-VALID-01',
+      injectionDate: '2026-12-30',
+      expiryDate: '2028-06-30',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-doc-maadi',
+    }));
+    // Exploit: prescription belongs to another patient
+    await assertFails(setDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-rx-other`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      prescriptionId: 'rx-other-pt',
+      stockBatchId: 'bat-mj-ok',
+      doseText: 'manual-physician-dose',
+      batchNumber: 'LOT-VALID-01',
+      injectionDate: '2026-12-30',
+      expiryDate: '2028-06-30',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-doc-maadi',
+    }));
+    // Exploit: expired batch in Firestore doc — HARD-BLOCKED even with forged future expiryDate and system_admin
+    await assertFails(setDoc(doc(adminDb, `centers/${CENTER_A}/injections/inj-expired-forged`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      prescriptionId: 'rx-maadi-1',
+      stockBatchId: 'bat-mj-exp',
+      doseText: 'manual-physician-dose',
+      batchNumber: 'LOT-EXP-99',
+      injectionDate: '2026-12-30',
+      expiryDate: '2029-01-01',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-console-admin',
+    }));
+    // Exploit: quarantined batch
+    await assertFails(setDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-quar`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      prescriptionId: 'rx-maadi-1',
+      stockBatchId: 'bat-mj-quar',
+      doseText: 'manual-physician-dose',
+      batchNumber: 'LOT-QUAR-01',
+      injectionDate: '2026-12-30',
+      expiryDate: '2028-06-30',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-doc-maadi',
+    }));
+    // Exploit: zero-quantity batch
+    await assertFails(setDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-zero`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      prescriptionId: 'rx-maadi-1',
+      stockBatchId: 'bat-mj-zero',
+      doseText: 'manual-physician-dose',
+      batchNumber: 'LOT-ZERO-01',
+      injectionDate: '2026-12-30',
+      expiryDate: '2028-06-30',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-doc-maadi',
+    }));
+    // Exploit: missing or non-existent stockBatchId
+    await assertFails(setDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-no-batch`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
       patientId: 'pt-maadi',
       prescriptionId: 'rx-maadi-1',
       doseText: 'manual-physician-dose',
-      batchNumber: 'LOT-EXP-99',
-      injectionDate: '2026-12-27',
-      expiryDate: '2026-10-01',
+      batchNumber: 'LOT-FAKE',
+      injectionDate: '2026-12-30',
+      expiryDate: '2028-06-30',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      createdBy: 'uid-console-admin',
+      createdBy: 'uid-doc-maadi',
     }));
-    // Specialist denied dispensing
+    // Exploit: doseText mismatch vs prescription
+    await assertFails(setDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-dose-mismatch`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      prescriptionId: 'rx-maadi-1',
+      stockBatchId: 'bat-mj-ok',
+      doseText: 'tampered-dose',
+      batchNumber: 'LOT-VALID-01',
+      injectionDate: '2026-12-30',
+      expiryDate: '2028-06-30',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-doc-maadi',
+    }));
+    // Exploit: specialist denied dispensing
     await assertFails(setDoc(doc(specDb, `centers/${CENTER_A}/injections/inj-spec-fail`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
       patientId: 'pt-maadi',
       prescriptionId: 'rx-maadi-1',
-      doseText: 'manual',
+      stockBatchId: 'bat-mj-ok',
+      doseText: 'manual-physician-dose',
       batchNumber: 'LOT-VALID-01',
-      injectionDate: '2026-12-27',
-      expiryDate: '2027-06-30',
+      injectionDate: '2026-12-30',
+      expiryDate: '2028-06-30',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       createdBy: 'uid-spec-maadi',
@@ -883,7 +1301,7 @@ try {
       sideEffectNotes: 'متابعة خلال 48 ساعة',
       updatedAt: serverTimestamp(),
     }));
-    // Mutating batchNumber, doseText, or expiryDate after dispensing DENIED
+    // Mutating batchNumber, doseText, expiryDate, or stockBatchId after dispensing DENIED
     await assertFails(updateDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-ok`), {
       batchNumber: 'LOT-TAMPERED',
       updatedAt: serverTimestamp(),
@@ -894,6 +1312,10 @@ try {
     }));
     await assertFails(updateDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-ok`), {
       expiryDate: '2030-01-01',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(docDb, `centers/${CENTER_A}/injections/inj-ok`), {
+      stockBatchId: 'bat-mj-quar',
       updatedAt: serverTimestamp(),
     }));
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/injections/inj-ok`)));
@@ -914,6 +1336,7 @@ try {
       totalPiasters: 100000,
       paidPiasters: 50000,
       refundedPiasters: 0,
+      remainingPiasters: 50000,
       status: 'partial',
       createdAt: ts,
       updatedAt: ts,
@@ -943,8 +1366,62 @@ try {
     });
   });
 
-  await check('Phase 2C invoices: reception discount requires pending approval; self-approval & refundedPiasters tampering & doctor/spec/inv & cross-branch & delete denied', async () => {
-    // Reception creates invoice with manual discount -> MUST be pending
+  await check('Phase 2C invoices: must start with paid=0, exact totals, reception cannot alter totals/discounts or self-approve, pending discount holds full subtotal', async () => {
+    // Exploit: reception creates invoice already paid without payment doc
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-exploit-prepaid`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      invoiceNo: 'INV-EXP-01',
+      subtotalPiasters: 100000,
+      discountPiasters: 0,
+      discountStatus: 'none',
+      totalPiasters: 100000,
+      paidPiasters: 100000,
+      refundedPiasters: 0,
+      remainingPiasters: 0,
+      status: 'paid',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    // Exploit: invoice created with mismatched remainingPiasters
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-exploit-rem`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      invoiceNo: 'INV-EXP-02',
+      subtotalPiasters: 100000,
+      discountPiasters: 0,
+      discountStatus: 'none',
+      totalPiasters: 100000,
+      paidPiasters: 0,
+      refundedPiasters: 0,
+      remainingPiasters: 50000,
+      status: 'unpaid',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    // Exploit: invoice created with status='paid' while total > 0
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-exploit-status`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      invoiceNo: 'INV-EXP-03',
+      subtotalPiasters: 100000,
+      discountPiasters: 0,
+      discountStatus: 'none',
+      totalPiasters: 100000,
+      paidPiasters: 0,
+      refundedPiasters: 0,
+      remainingPiasters: 100000,
+      status: 'paid',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    // Exploit: reception creates invoice with auto-approved manual discount (no coupon)
     await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-auto-approve`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
@@ -956,11 +1433,49 @@ try {
       totalPiasters: 80000,
       paidPiasters: 0,
       refundedPiasters: 0,
+      remainingPiasters: 80000,
       status: 'unpaid',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       createdBy: 'uid-rec-maadi',
     }));
+    // Exploit: reception creates pending-discount invoice but ALREADY subtracts discount from total
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-pending-cut`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      invoiceNo: 'INV-M-01B',
+      subtotalPiasters: 100000,
+      discountPiasters: 15000,
+      discountStatus: 'pending',
+      totalPiasters: 85000,
+      paidPiasters: 0,
+      refundedPiasters: 0,
+      remainingPiasters: 85000,
+      status: 'unpaid',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    // Exploit: manager creates invoice with paidPiasters > 0 (must STILL start at 0)
+    await assertFails(setDoc(doc(bmDb, `centers/${CENTER_A}/invoices/inv-bm-prepaid`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      invoiceNo: 'INV-BM-01',
+      subtotalPiasters: 100000,
+      discountPiasters: 0,
+      discountStatus: 'none',
+      totalPiasters: 100000,
+      paidPiasters: 10000,
+      refundedPiasters: 0,
+      remainingPiasters: 90000,
+      status: 'partial',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-bm-maadi',
+    }));
+    // Valid: reception creates invoice with pending discount holding full subtotal and paid=0
     await assertSucceeds(setDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
@@ -969,33 +1484,82 @@ try {
       subtotalPiasters: 100000,
       discountPiasters: 15000,
       discountStatus: 'pending',
-      totalPiasters: 85000,
+      totalPiasters: 100000,
       paidPiasters: 0,
       refundedPiasters: 0,
+      remainingPiasters: 100000,
       status: 'unpaid',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       createdBy: 'uid-rec-maadi',
     }));
-    // Reception cannot approve own discount or mutate refundedPiasters
+    // Exploit: reception tries to approve own discount, mutate totalPiasters, or mutate refundedPiasters
     await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
       discountStatus: 'approved',
+      totalPiasters: 85000,
+      remainingPiasters: 85000,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+      totalPiasters: 1000,
+      remainingPiasters: 1000,
       updatedAt: serverTimestamp(),
     }));
     await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
       refundedPiasters: 1000,
       updatedAt: serverTimestamp(),
     }));
-    // BM approves discount & records paid amount
-    await assertSucceeds(updateDoc(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+    // Exploit: paying on a pending-discount invoice MUST fail even with paired payment doc
+    {
+      const badBatch = writeBatch(recDb);
+      badBatch.set(doc(recDb, `centers/${CENTER_A}/payments/pay-pending-fail`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        method: 'cash',
+        amountPiasters: 10000,
+        paidDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      badBatch.update(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        paidPiasters: 10000,
+        remainingPiasters: 90000,
+        lastPaymentId: 'pay-pending-fail',
+        status: 'partial',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(badBatch.commit());
+    }
+    // Exploit: BM tries to invent a fake total or mix discount approval with fake paidPiasters
+    await assertFails(updateDoc(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
       discountStatus: 'approved',
+      totalPiasters: 50000,
+      remainingPiasters: 50000,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+      discountStatus: 'approved',
+      totalPiasters: 85000,
       paidPiasters: 85000,
+      remainingPiasters: 0,
       status: 'paid',
       updatedAt: serverTimestamp(),
     }));
-    // refundedPiasters > paidPiasters denied even for BM
+    // Valid: BM approves pending discount with EXACT recomputed total & paid unchanged (0)
+    await assertSucceeds(updateDoc(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+      discountStatus: 'approved',
+      totalPiasters: 85000,
+      remainingPiasters: 85000,
+      updatedAt: serverTimestamp(),
+    }));
+    // Exploit: BM tries to increase paidPiasters WITHOUT creating a payment doc
     await assertFails(updateDoc(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
-      refundedPiasters: 90000,
+      paidPiasters: 85000,
+      remainingPiasters: 0,
+      status: 'paid',
       updatedAt: serverTimestamp(),
     }));
     // Doctor, specialist, inventory, cross-branch & delete denied
@@ -1006,8 +1570,9 @@ try {
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/invoices/inv-rec-ok`)));
   });
 
-  await check('Phase 2C payments: append-only ledger; cash/visa positive amount; update/delete & doctor/inv denied', async () => {
-    await assertSucceeds(setDoc(doc(recDb, `centers/${CENTER_A}/payments/pay-1`), {
+  await check('Phase 2C payments: strict atomic getAfter/existsAfter pairing, amount match, replay/overpay/standalone/update/delete denied', async () => {
+    // Exploit: standalone payment without updating invoice
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/payments/pay-standalone`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
       invoiceId: 'inv-rec-ok',
@@ -1020,18 +1585,79 @@ try {
       updatedAt: serverTimestamp(),
       createdBy: 'uid-rec-maadi',
     }));
-    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/payments/pay-zero`), {
-      centerId: CENTER_A,
-      branchId: 'br-maadi',
-      invoiceId: 'inv-rec-ok',
-      patientId: 'pt-maadi',
-      method: 'cash',
-      amountPiasters: 0,
-      paidDate: '2026-12-27',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      createdBy: 'uid-rec-maadi',
-    }));
+    // Exploit: mismatched payment amount (pay=10000, invoice paidPiasters += 50000)
+    {
+      const mismatchBatch = writeBatch(recDb);
+      mismatchBatch.set(doc(recDb, `centers/${CENTER_A}/payments/pay-mismatch`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        method: 'cash',
+        amountPiasters: 10000,
+        paidDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      mismatchBatch.update(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        paidPiasters: 50000,
+        remainingPiasters: 35000,
+        lastPaymentId: 'pay-mismatch',
+        status: 'partial',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(mismatchBatch.commit());
+    }
+    // Exploit: reception sneaks totalPiasters reduction into a payment batch
+    {
+      const cutBatch = writeBatch(recDb);
+      cutBatch.set(doc(recDb, `centers/${CENTER_A}/payments/pay-sneak-cut`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        method: 'cash',
+        amountPiasters: 10000,
+        paidDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      cutBatch.update(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        totalPiasters: 50000,
+        paidPiasters: 10000,
+        remainingPiasters: 40000,
+        lastPaymentId: 'pay-sneak-cut',
+        status: 'partial',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(cutBatch.commit());
+    }
+    // Exploit: payment with zero amount or invalid method
+    {
+      const zeroBatch = writeBatch(recDb);
+      zeroBatch.set(doc(recDb, `centers/${CENTER_A}/payments/pay-zero`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        method: 'cash',
+        amountPiasters: 0,
+        paidDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      zeroBatch.update(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        paidPiasters: 0,
+        remainingPiasters: 85000,
+        lastPaymentId: 'pay-zero',
+        status: 'unpaid',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(zeroBatch.commit());
+    }
     await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/payments/pay-bad-method`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
@@ -1044,6 +1670,98 @@ try {
       updatedAt: serverTimestamp(),
       createdBy: 'uid-rec-maadi',
     }));
+    // Valid: atomic partial payment (50,000 of 85,000) by reception
+    {
+      const okBatch = writeBatch(recDb);
+      okBatch.set(doc(recDb, `centers/${CENTER_A}/payments/pay-1`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        method: 'visa',
+        cardRef: '4242',
+        amountPiasters: 50000,
+        paidDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      okBatch.update(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        paidPiasters: 50000,
+        remainingPiasters: 35000,
+        lastPaymentId: 'pay-1',
+        status: 'partial',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(okBatch.commit());
+    }
+    // Exploit: replay existing paymentId 'pay-1' to inflate paidPiasters again without new payment doc
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+      paidPiasters: 85000,
+      remainingPiasters: 0,
+      lastPaymentId: 'pay-1',
+      status: 'paid',
+      updatedAt: serverTimestamp(),
+    }));
+    // Exploit: overpayment (40,000 when only 35,000 remains) even with matching payment doc
+    {
+      const overBatch = writeBatch(recDb);
+      overBatch.set(doc(recDb, `centers/${CENTER_A}/payments/pay-over`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        method: 'cash',
+        amountPiasters: 40000,
+        paidDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      overBatch.update(doc(recDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        paidPiasters: 90000,
+        remainingPiasters: -5000,
+        lastPaymentId: 'pay-over',
+        status: 'paid',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(overBatch.commit());
+    }
+    // Exploit: BM decreases paidPiasters or sets refundedPiasters > paidPiasters
+    await assertFails(updateDoc(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+      paidPiasters: 10000,
+      remainingPiasters: 75000,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+      refundedPiasters: 60000,
+      updatedAt: serverTimestamp(),
+    }));
+    // Valid: BM records remaining 35,000 atomically to close invoice as paid
+    {
+      const finalBatch = writeBatch(bmDb);
+      finalBatch.set(doc(bmDb, `centers/${CENTER_A}/payments/pay-2`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        method: 'cash',
+        amountPiasters: 35000,
+        paidDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      finalBatch.update(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        paidPiasters: 85000,
+        remainingPiasters: 0,
+        lastPaymentId: 'pay-2',
+        status: 'paid',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(finalBatch.commit());
+    }
+    // Append-only payment ledger & RBAC
     await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/payments/pay-1`), {
       amountPiasters: 10000,
       updatedAt: serverTimestamp(),

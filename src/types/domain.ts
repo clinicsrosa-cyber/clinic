@@ -124,6 +124,10 @@ export interface Patient {
   birthDate: string;
   city: string;
   source: string;
+  offerId?: string;
+  offerName?: string;
+  whatsappConsent?: boolean;
+  whatsappConsentAt?: string;
   emergencyName: string;
   emergencyPhone: string;
   notes: string;
@@ -165,11 +169,17 @@ export interface ConsentTemplate {
 
 export interface ServiceItem {
   id: string;
+  centerId?: string;
+  branchId?: string;
   name: string;
   category: ServiceCategory;
   durationMin: number;
   pricePiasters: number;
+  description?: string;
   isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  createdBy?: string;
 }
 
 export interface Appointment {
@@ -330,8 +340,10 @@ export interface AuthSession {
 }
 
 export type AppView =
+  | 'dashboard'
   | 'calendar'
   | 'checkin'
+  | 'services'
   | 'packages'
   | 'finance'
   | 'cash'
@@ -342,6 +354,7 @@ export type AppView =
   | 'waitlist'
   | 'patients'
   | 'patient_detail'
+  | 'reports'
   | 'branches'
   | 'staff'
   | 'audit'
@@ -363,7 +376,27 @@ export interface PackageTemplate {
   allowFreeze: boolean;
   maxFreezeDays: number;
   description: string;
+  isOffer?: boolean;
+  startDate?: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD
+  originalPricePiasters?: number;
   isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export interface WhatsAppMessageLog {
+  id: string;
+  centerId: string;
+  branchId: string;
+  patientId: string;
+  patientName: string;
+  phone: string;
+  messageType: 'confirmation' | 'reminder' | 'balance';
+  channel: 'wa_me_manual';
+  sentByName: string;
+  sentAt: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -399,6 +432,7 @@ export interface PatientPackage {
   totalSessions: number;
   usedSessions: number;
   remainingSessions: number;
+  lastSessionId?: string;
   pricePiasters: number;
   startDate: string; // YYYY-MM-DD
   expiryDate: string; // YYYY-MM-DD
@@ -410,6 +444,23 @@ export interface PatientPackage {
   freezeHistory: PackageFreezeRecord[];
   transferHistory: PackageTransferRecord[];
   notes: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export interface ServiceRating {
+  id: string;
+  centerId: string;
+  branchId: string;
+  appointmentId: string;
+  patientId: string;
+  patientName: string;
+  serviceName: string;
+  score: 1 | 2 | 3 | 4 | 5;
+  notes: string;
+  ratingDate: string; // YYYY-MM-DD
+  recordedByName: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -596,6 +647,7 @@ export interface InjectionRecord {
   branchId: string;
   patientId: string;
   prescriptionId: string;
+  stockBatchId: string;
   medicationName: string;
   doseText: string;
   batchNumber: string;
@@ -658,6 +710,7 @@ export interface Invoice {
   paidPiasters: number;
   refundedPiasters: number;
   remainingPiasters: number;
+  lastPaymentId?: string;
   status: InvoiceStatus;
   notes: string;
   createdByName: string;

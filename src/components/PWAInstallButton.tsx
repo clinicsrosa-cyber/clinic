@@ -27,8 +27,8 @@ export function PWAInstallButton({ compact = false }: Props) {
         onClick={handleClick}
         className={
           compact
-            ? 'inline-flex items-center gap-2 rounded-lg border border-[#E5EAF0] bg-white px-3 py-2 text-xs font-medium text-[#22304A] hover:bg-[#F3F6F9] transition-colors whitespace-nowrap shrink-0 cursor-pointer'
-            : 'inline-flex items-center gap-2 rounded-lg bg-[#1F7A70] px-4 py-2 text-sm font-medium text-white hover:bg-[#186259] transition-colors whitespace-nowrap shrink-0 cursor-pointer'
+            ? 'inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DCE2D8] bg-transparent px-4 py-2 text-xs font-bold text-[#0B3F3A] transition-colors duration-150 hover:bg-[#0B3F3A]/5 whitespace-nowrap shrink-0 cursor-pointer'
+            : 'inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B3F3A] px-5 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] whitespace-nowrap shrink-0 cursor-pointer'
         }
       >
         <Download className="h-4 w-4" />
@@ -36,42 +36,42 @@ export function PWAInstallButton({ compact = false }: Props) {
       </button>
 
       {showGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-lg">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/35 p-4">
+          <div className="w-full max-w-md rounded-xl border border-[#DCE2D8] bg-[#FAFBF5] p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-base font-semibold text-[#22304A]">تثبيت تطبيق إتقان على الجهاز</h3>
-                <p className="mt-1 text-xs text-[#5C6B82]">
-                  يعمل كـ تطبيق مستقل بواجهة سريعة وإتاحة أفضل دون شريط المتصفح.
+                <h3 className="text-base font-bold text-[#0B3F3A]">تثبيت التطبيق على الجهاز</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#4E615C]">
+                  يعمل كتطبيق مستقل لسرعة الوصول من الشاشة الرئيسية.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#5C6B82] hover:bg-[#F3F6F9] cursor-pointer"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#4E615C] transition-colors duration-150 hover:bg-[#0B3F3A]/5 hover:text-[#0B3F3A] cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-4 space-y-3 text-sm leading-relaxed text-[#22304A]">
+            <div className="mt-5 space-y-3 text-sm leading-relaxed text-[#0B3F3A]">
               {isIOS ? (
                 <>
                   <p>1. اضغط على زر <strong>مشاركة (Share)</strong> في شريط Safari.</p>
-                  <p>2. اختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.</p>
-                  <p>3. اضغط <strong>إضافة</strong> ليظهر تطبيق إتقان على شاشتك.</p>
+                  <p>2. اختر <strong>إضافة إلى الشاشة الرئيسية</strong>.</p>
+                  <p>3. اضغط <strong>إضافة</strong> ليظهر التطبيق على شاشتك.</p>
                 </>
               ) : (
                 <>
-                  <p>1. من قائمة المتصفح (Chrome / Edge)، اختر <strong>تثبيت التطبيق</strong> أو أيقونة التثبيت في شريط العنوان.</p>
-                  <p>2. وافق على التثبيت ليتم فتح <strong>إتقان</strong> كبرنامج مستقل على جهازك.</p>
+                  <p>1. من قائمة المتصفح، اختر <strong>تثبيت التطبيق</strong> أو أيقونة التثبيت في شريط العنوان.</p>
+                  <p>2. وافق على التثبيت ليفتح التطبيق مباشرة من جهازك.</p>
                 </>
               )}
             </div>
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="mt-6 w-full rounded-lg bg-[#1F7A70] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#186259] transition-colors cursor-pointer"
+              className="mt-6 min-h-[44px] w-full rounded-lg bg-[#0B3F3A] px-5 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] cursor-pointer"
             >
               حسناً
             </button>

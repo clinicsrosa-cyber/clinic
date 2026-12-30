@@ -8,8 +8,8 @@ function AppRouter() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FAFBFC] text-sm text-[#5C6B82]">
-        جاري تهيئة تطبيق إتقان...
+      <div className="flex min-h-screen items-center justify-center bg-[#FAFBF5] text-sm font-bold text-[#0B3F3A]">
+        جاري تحميل عيادات روزا...
       </div>
     );
   }

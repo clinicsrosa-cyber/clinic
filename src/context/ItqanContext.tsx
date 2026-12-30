@@ -1,5 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   collection,
   doc,
@@ -59,6 +66,7 @@ import type {
   RefundRecord,
   Role,
   ServiceItem,
+  ServiceRating,
   SessionRecord,
   ClinicDevice,
   DeviceMaintenance,
@@ -77,6 +85,7 @@ import type {
   Supplier,
   WaitlistEntry,
   WaitlistStatus,
+  WhatsAppMessageLog,
 } from '../types/domain';
 import {
   auth,
@@ -174,6 +183,7 @@ interface AppDataState {
   stockCounts: StockCount[];
   devices: ClinicDevice[];
   maintenance: DeviceMaintenance[];
+  ratings: ServiceRating[];
   services: ServiceItem[];
   auditLog: AuditLogEntry[];
   settings: CenterSettings;
@@ -193,9 +203,31 @@ export interface QrLookupResult {
   message: string;
 }
 
+export interface RejectedAuthInfo {
+  uid: string;
+  email: string;
+  displayName: string;
+  emailVerified: boolean;
+  reason:
+    | 'not_registered'
+    | 'inactive'
+    | 'email_unverified'
+    | 'invalid_admin_doc'
+    | 'permission_error';
+  detail?: string;
+  adminDocSnapshot?: {
+    roleValue: string;
+    roleType: string;
+    isActiveValue: string;
+    isActiveType: string;
+  };
+}
+
 interface ItqanContextValue {
   authReady: boolean;
   session: AuthSession | null;
+  rejectedAuthInfo: RejectedAuthInfo | null;
+  clearRejectedAuthInfo: () => void;
   activeBranchId: string;
   setActiveBranchId: (id: string) => void;
   accessibleBranches: Branch[];
@@ -243,6 +275,7 @@ interface ItqanContextValue {
   stockCounts: StockCount[];
   devices: ClinicDevice[];
   maintenance: DeviceMaintenance[];
+  ratings: ServiceRating[];
   services: ServiceItem[];
   auditLog: AuditLogEntry[];
   settings: CenterSettings;
@@ -253,6 +286,11 @@ interface ItqanContextValue {
   // Auth
   loginSandbox: (role: Role) => void;
   loginWithGoogle: () => Promise<void>;
+  loginWithEmailPassword: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; errorCode?: string; errorMessage?: string }>;
+  requestPasswordReset: (email: string) => Promise<{ ok: boolean; message: string }>;
   markTwoFactorVerified: (verifiedToken: string) => void;
   logout: () => Promise<void>;
   // Data mutations
@@ -331,6 +369,28 @@ interface ItqanContextValue {
   saveClinicDevice: (data: Omit<ClinicDevice, 'id' | 'centerId' | 'createdAt' | 'updatedAt' | 'createdBy'>, id?: string) => Promise<void>;
   saveDeviceMaintenance: (data: { deviceId: string; maintenanceType: DeviceMaintenance['maintenanceType']; scheduledDate: string; vendorName: string; costPiasters: number; issueDescription: string; resolutionNotes: string }) => Promise<void>;
   updateMaintenanceStatus: (maintId: string, status: DeviceMaintenance['status'], resolutionNotes?: string) => Promise<void>;
+  recordServiceRating: (payload: {
+    appointmentId: string;
+    branchId: string;
+    patientId: string;
+    patientName: string;
+    serviceName: string;
+    score: 1 | 2 | 3 | 4 | 5;
+    notes: string;
+    ratingDate: string;
+  }) => Promise<void>;
+  saveServiceItem: (
+    data: Pick<ServiceItem, 'name' | 'category' | 'durationMin' | 'pricePiasters' | 'description' | 'isActive'>,
+    id?: string
+  ) => Promise<void>;
+  setPatientWhatsAppConsent: (patientId: string, consent: boolean) => Promise<void>;
+  logWhatsAppMessage: (payload: {
+    patientId: string;
+    patientName: string;
+    branchId: string;
+    phone: string;
+    messageType: WhatsAppMessageLog['messageType'];
+  }) => Promise<void>;
   saveSettings: (patch: Partial<CenterSettings>) => Promise<void>;
   resetSandbox: () => void;
   getPatientMedicalProfile: (patientId: string) => MedicalProfile | undefined;
@@ -385,6 +445,7 @@ function createEmptyProdState(centerId: string, uid: string): AppDataState {
     stockCounts: [],
     devices: [],
     maintenance: [],
+    ratings: [],
     services: INITIAL_SERVICES,
     auditLog: [],
     settings: {
@@ -419,7 +480,25 @@ function loadSandboxState(): AppDataState {
           leads: Array.isArray(parsed.leads) ? parsed.leads : seed.leads,
           waitlist: Array.isArray(parsed.waitlist) ? parsed.waitlist : seed.waitlist,
           patientCards: Array.isArray(parsed.patientCards) ? parsed.patientCards : seed.patientCards,
-          packageTemplates: Array.isArray(parsed.packageTemplates) ? parsed.packageTemplates : seed.packageTemplates,
+          packageTemplates: (() => {
+            if (!Array.isArray(parsed.packageTemplates)) return seed.packageTemplates;
+            const hasOffers = parsed.packageTemplates.some((t) => t.isOffer);
+            if (hasOffers) return parsed.packageTemplates;
+            const existingIds = new Set(parsed.packageTemplates.map((t) => t.id));
+            return [
+              ...parsed.packageTemplates,
+              ...seed.packageTemplates.filter((t) => t.isOffer && !existingIds.has(t.id)),
+            ];
+          })(),
+          services: (() => {
+            if (!Array.isArray(parsed.services) || parsed.services.length === 0) return seed.services;
+            const existingIds = new Set(parsed.services.map((s) => s.id));
+            const existingNames = new Set(parsed.services.map((s) => s.name.trim()));
+            const missing = seed.services.filter(
+              (s) => !existingIds.has(s.id) && !existingNames.has(s.name.trim())
+            );
+            return missing.length > 0 ? [...parsed.services, ...missing] : parsed.services;
+          })(),
           patientPackages: Array.isArray(parsed.patientPackages) ? parsed.patientPackages : seed.patientPackages,
           sessions: Array.isArray(parsed.sessions) ? parsed.sessions : seed.sessions,
           visits: Array.isArray(parsed.visits) ? parsed.visits : seed.visits,
@@ -453,6 +532,7 @@ function loadSandboxState(): AppDataState {
           stockCounts: Array.isArray(parsed.stockCounts) ? parsed.stockCounts : seed.stockCounts,
           devices: Array.isArray(parsed.devices) ? parsed.devices : seed.devices,
           maintenance: Array.isArray(parsed.maintenance) ? parsed.maintenance : seed.maintenance,
+          ratings: Array.isArray(parsed.ratings) ? parsed.ratings : seed.ratings,
         };
       }
     }
@@ -500,6 +580,8 @@ function normalizeDoc<T>(id: string, raw: Record<string, unknown>): T {
 export function ItqanProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [rejectedAuthInfo, setRejectedAuthInfo] = useState<RejectedAuthInfo | null>(null);
+  const inFlightHydrationRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
   const [state, setState] = useState<AppDataState>(() => loadSandboxState());
   const [activeBranchId, setActiveBranchId] = useState<string>('br-maadi');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -509,6 +591,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearToast = useCallback(() => setToast(null), []);
+  const clearRejectedAuthInfo = useCallback(() => setRejectedAuthInfo(null), []);
 
   useEffect(() => {
     if (!toast) return;
@@ -744,10 +827,22 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         next.cashClosings = await loadFinBranchCol<CashClosing>('cashClosings', 120);
         next.commissions = await loadFinBranchCol<CommissionRecord>('commissions', 200);
       }
-      // HR ops collections (all active staff can read own branch)
+      // HR & ratings ops collections (all active staff can read own branch)
       next.shifts = await loadFinBranchCol<ShiftRecord>('shifts', 200);
       next.attendance = await loadFinBranchCol<AttendanceRecord>('attendance', 250);
       next.leaves = await loadFinBranchCol<LeaveRequest>('leaves', 150);
+      next.ratings = await loadFinBranchCol<ServiceRating>('ratings', 300);
+
+      // Services catalog (shared across center; fall back to the 8 seeded services if empty)
+      try {
+        const svcSnap = await getDocs(query(collection(db, `centers/${centerId}/services`), limit(200)));
+        const loadedServices = svcSnap.docs.map((d) => normalizeDoc<ServiceItem>(d.id, d.data()));
+        if (loadedServices.length > 0) {
+          next.services = loadedServices;
+        }
+      } catch {
+        // Keep INITIAL_SERVICES fallback
+      }
 
       // 7f. Phase 2D: Inventory, Cold-Chain, Suppliers, Purchases, Transfers, Stock Counts, Devices & Maintenance
       try {
@@ -864,6 +959,26 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
 
   const hydrateProductionSession = useCallback(
     async (fbUser: User) => {
+      if (inFlightHydrationRef.current?.uid === fbUser.uid) {
+        return inFlightHydrationRef.current.promise;
+      }
+      const run = async () => {
+        setRejectedAuthInfo(null);
+
+      if (!fbUser.emailVerified) {
+        setRejectedAuthInfo({
+          uid: fbUser.uid,
+          email: fbUser.email || '',
+          displayName: fbUser.displayName || '',
+          emailVerified: false,
+          reason: 'email_unverified',
+        });
+        await signOut(auth).catch(() => undefined);
+        throw new Error(
+          'البريد الإلكتروني في حساب Google غير مُوثَّق (email_verified). يرجى توثيقه والمحاولة مرة أخرى.'
+        );
+      }
+
       const idToken = await fbUser.getIdToken();
       const resp = await fetch('/api/auth/session', {
         method: 'POST',
@@ -892,16 +1007,30 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       let fullName = fbUser.displayName || fbUser.email || 'مستخدم إتقان';
 
       let isSystemAdmin = data.hasSystemAdminClaim;
+      let adminDocSnapshot: RejectedAuthInfo['adminDocSnapshot'] | undefined;
+      let adminReadError: string | undefined;
+
       if (!isSystemAdmin) {
         // Free-tier alternative to custom claims: Console-only /systemAdmins/{uid} doc (zero client writes)
         try {
           const adminSnap = await getDoc(doc(db, 'systemAdmins', fbUser.uid));
           if (adminSnap.exists()) {
-            const ad = adminSnap.data() as { isActive?: boolean; role?: string };
-            isSystemAdmin = ad.isActive === true && ad.role === 'system_admin';
+            const ad = adminSnap.data() as { isActive?: unknown; role?: unknown };
+            if (ad.isActive === true && ad.role === 'system_admin') {
+              isSystemAdmin = true;
+            } else {
+              adminDocSnapshot = {
+                roleValue: ad.role === undefined ? 'غير موجود' : JSON.stringify(ad.role),
+                roleType: typeof ad.role,
+                isActiveValue: ad.isActive === undefined ? 'غير موجود' : JSON.stringify(ad.isActive),
+                isActiveType: typeof ad.isActive,
+              };
+            }
           }
-        } catch {
+        } catch (err) {
           isSystemAdmin = false;
+          adminReadError = err instanceof Error ? err.message : String(err);
+          console.error('Failed reading systemAdmins doc:', err);
         }
       }
 
@@ -910,17 +1039,66 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         await ensureProductionCenterExists(fbUser, PROD_CENTER_ID);
       } else {
         // Authoritative staff role read directly from Firestore (enforced by firestore.rules)
-        const staffSnap = await getDoc(doc(db, `centers/${PROD_CENTER_ID}/users`, fbUser.uid));
-        if (!staffSnap.exists()) {
+        let staffSnap;
+        try {
+          staffSnap = await getDoc(doc(db, `centers/${PROD_CENTER_ID}/users`, fbUser.uid));
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : adminReadError || String(err);
+          setRejectedAuthInfo({
+            uid: fbUser.uid,
+            email: fbUser.email || '',
+            displayName: fbUser.displayName || '',
+            emailVerified: fbUser.emailVerified,
+            reason: 'permission_error',
+            detail,
+          });
           await signOut(auth).catch(() => undefined);
           throw new Error(
-            'هذا الحساب ليس مضافاً في وثيقة systemAdmins/{uid} (من Firebase Console) ولا كموظف نشط داخل المركز.'
+            'تعذر قراءة صلاحيات هذا الحساب من Firestore. تأكد من نشر قواعد الأمان واتصال الإنترنت.'
           );
         }
+
+        if (!staffSnap.exists()) {
+          if (adminDocSnapshot) {
+            setRejectedAuthInfo({
+              uid: fbUser.uid,
+              email: fbUser.email || '',
+              displayName: fbUser.displayName || '',
+              emailVerified: fbUser.emailVerified,
+              reason: 'invalid_admin_doc',
+              adminDocSnapshot,
+            });
+            await signOut(auth).catch(() => undefined);
+            throw new Error(
+              `تم العثور على وثيقة systemAdmins/${fbUser.uid} لكن قيم أو أنواع الحقول غير مطابقة للشروط الأمنية.`
+            );
+          }
+
+          setRejectedAuthInfo({
+            uid: fbUser.uid,
+            email: fbUser.email || '',
+            displayName: fbUser.displayName || '',
+            emailVerified: fbUser.emailVerified,
+            reason: 'not_registered',
+            detail: adminReadError,
+          });
+          await signOut(auth).catch(() => undefined);
+          throw new Error(
+            `هذا الحساب غير مسجّل بعد في systemAdmins/${fbUser.uid} أو كموظف نشط داخل المركز. انسخ البيانات بالأسفل لإضافته من Firebase Console.`
+          );
+        }
+
         const staffDoc = staffSnap.data() as StaffUser;
         if (!staffDoc.isActive) {
+          setRejectedAuthInfo({
+            uid: fbUser.uid,
+            email: fbUser.email || '',
+            displayName: fbUser.displayName || '',
+            emailVerified: fbUser.emailVerified,
+            reason: 'inactive',
+          });
           await signOut(auth).catch(() => undefined);
-          throw new Error('هذا الحساب موقوف حالياً.');
+          throw new Error('هذا الحساب موقوف حالياً. تواصل مع مدير النظام لإعادة التفعيل.');
         }
         resolvedRole = staffDoc.role;
         branchId = staffDoc.branchId;
@@ -931,6 +1109,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       // In-app TOTP is temporarily hidden because Firestore rules cannot enforce app-level TOTP on Starter Tier.
       // Managers rely on Google Account 2FA enforced directly by Google Sign-In.
       const twoFactorRequired = false;
+      setRejectedAuthInfo(null);
       setSession({
         uid: fbUser.uid,
         fullName,
@@ -945,7 +1124,16 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         idToken,
       });
 
-      await loadProductionCenter(PROD_CENTER_ID, resolvedRole, branchId, fbUser.uid);
+        await loadProductionCenter(PROD_CENTER_ID, resolvedRole, branchId, fbUser.uid);
+      };
+
+      const promise = run().finally(() => {
+        if (inFlightHydrationRef.current?.promise === promise) {
+          inFlightHydrationRef.current = null;
+        }
+      });
+      inFlightHydrationRef.current = { uid: fbUser.uid, promise };
+      return promise;
     },
     [ensureProductionCenterExists, loadProductionCenter]
   );
@@ -1033,6 +1221,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
 
   const loginSandbox = useCallback(
     (role: Role) => {
+      setRejectedAuthInfo(null);
       const seedData = loadSandboxState();
       setState(seedData);
       const seed = seedData.staff.find((s) => s.role === role) || seedData.staff[0];
@@ -1057,14 +1246,115 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loginWithGoogle = useCallback(async () => {
+    setRejectedAuthInfo(null);
     try {
       const result = await signInWithPopup(auth, googleProvider);
       await hydrateProductionSession(result.user);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'تعذر تسجيل الدخول بحساب Google';
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      const msg =
+        code === 'auth/network-request-failed'
+          ? 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.'
+          : err instanceof Error
+            ? err.message
+            : 'تعذر تسجيل الدخول بحساب Google';
       showToast(msg, 'error');
     }
   }, [hydrateProductionSession, showToast]);
+
+  const loginWithEmailPassword = useCallback(
+    async (
+      email: string,
+      password: string
+    ): Promise<{ ok: boolean; errorCode?: string; errorMessage?: string }> => {
+      setRejectedAuthInfo(null);
+      const cleanEmail = email.trim().toLowerCase();
+      try {
+        const result = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        await hydrateProductionSession(result.user);
+        return { ok: true };
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code: unknown }).code)
+            : '';
+        let msg: string;
+        switch (code) {
+          case 'auth/invalid-credential':
+          case 'auth/user-not-found':
+          case 'auth/wrong-password':
+            msg = 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+            break;
+          case 'auth/invalid-email':
+            msg = 'صيغة البريد الإلكتروني غير صحيحة.';
+            break;
+          case 'auth/user-disabled':
+            msg = 'تم تعطيل هذا الحساب. تواصل مع إدارة المركز.';
+            break;
+          case 'auth/too-many-requests':
+            msg = 'تم تجاوز عدد المحاولات المسموح به. انتظر قليلاً ثم أعد المحاولة.';
+            break;
+          case 'auth/operation-not-allowed':
+            msg =
+              'تسجيل الدخول بالبريد وكلمة المرور غير مفعّل حالياً في المشروع. استخدم حساب Google الموحد.';
+            break;
+          case 'auth/network-request-failed':
+            msg = 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.';
+            break;
+          default:
+            msg =
+              err instanceof Error
+                ? err.message
+                : 'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى.';
+            break;
+        }
+        showToast(msg, 'error');
+        return { ok: false, errorCode: code, errorMessage: msg };
+      }
+    },
+    [hydrateProductionSession, showToast]
+  );
+
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<{ ok: boolean; message: string }> => {
+      const cleanEmail = email.trim().toLowerCase();
+      try {
+        await sendPasswordResetEmail(auth, cleanEmail);
+        const message =
+          'إذا كان هذا البريد مسجلاً لدينا، فسيصلك رابط إعادة تعيين كلمة المرور خلال دقائق.';
+        showToast(message, 'success');
+        return { ok: true, message };
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code: unknown }).code)
+            : '';
+        if (code === 'auth/user-not-found') {
+          const message =
+            'إذا كان هذا البريد مسجلاً لدينا، فسيصلك رابط إعادة تعيين كلمة المرور خلال دقائق.';
+          showToast(message, 'success');
+          return { ok: true, message };
+        }
+        const message =
+          code === 'auth/invalid-email'
+            ? 'صيغة البريد الإلكتروني غير صحيحة.'
+            : code === 'auth/too-many-requests'
+              ? 'تم إرسال عدة طلبات مؤخراً. يرجى الانتظار قليلاً.'
+              : code === 'auth/operation-not-allowed'
+                ? 'استعادة كلمة المرور عبر البريد غير مفعّلة لهذا المشروع حالياً.'
+                : 'تعذر إرسال رابط إعادة التعيين حالياً. يرجى المحاولة لاحقاً.';
+        showToast(message, 'error');
+        return { ok: false, message };
+      }
+    },
+    [showToast]
+  );
 
   const markTwoFactorVerified = useCallback(
     (verifiedToken: string) => {
@@ -2903,6 +3193,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
             tx.update(pkgRef, {
               usedSessions: nextUsed,
               remainingSessions: nextRemaining,
+              lastSessionId: sessionId,
               status: nextStatus,
               updatedAt: serverTimestamp(),
             });
@@ -2923,7 +3214,14 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         sessions: [newSession, ...prev.sessions],
         patientPackages: prev.patientPackages.map((p) =>
           p.id === pkgLocal.id
-            ? { ...p, usedSessions: nextUsed, remainingSessions: nextRemaining, status: nextStatus, updatedAt: now }
+            ? {
+                ...p,
+                usedSessions: nextUsed,
+                remainingSessions: nextRemaining,
+                lastSessionId: sessionId,
+                status: nextStatus,
+                updatedAt: now,
+              }
             : p
         ),
       }));
@@ -3174,10 +3472,16 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       const patient = state.patients.find((p) => p.id === patientId);
       const rx = state.prescriptions.find((r) => r.id === data.prescriptionId);
       if (!patient || !rx) throw new Error('يرجى اختيار وصفة طبية صالحة.');
+      if (rx.patientId !== patientId) throw new Error('الوصفة المختارة لا تخص هذا المريض.');
       if (rx.status !== 'active') throw new Error('لا يمكن الصرف من وصفة موقوفة أو مكتملة.');
+      const batchLocal = state.stockBatches.find((b) => b.id === data.stockBatchId);
+      if (!batchLocal) throw new Error('يجب اختيار تشغيلة مسجلة في المخزن.');
+      if (batchLocal.branchId !== patient.branchId) throw new Error('التشغيلة المختارة لا تتبع هذا الفرع.');
+      if (batchLocal.quarantined) throw new Error('ممنوع صرف تشغيلة محجورة.');
+      if (batchLocal.quantity <= 0) throw new Error('رصيد التشغيلة المختارة صفر.');
       const today = todayYmd();
-      if (isBatchExpired(data.expiryDate, data.injectionDate) || isBatchExpired(data.expiryDate, today)) {
-        const msg = `ممنوع صرف تشغيلة منتهية الصلاحية (${data.batchNumber} — انتهت في ${data.expiryDate}).`;
+      if (isBatchExpired(batchLocal.expiryDate, data.injectionDate) || isBatchExpired(batchLocal.expiryDate, today)) {
+        const msg = `ممنوع صرف تشغيلة منتهية الصلاحية (${batchLocal.batchNumber} — انتهت في ${batchLocal.expiryDate}).`;
         showToast(msg, 'error');
         throw new Error(msg);
       }
@@ -3189,6 +3493,9 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         centerId: session.centerId,
         branchId: patient.branchId,
         patientId,
+        stockBatchId: batchLocal.id,
+        batchNumber: batchLocal.batchNumber,
+        expiryDate: batchLocal.expiryDate,
         medicationName: rx.medicationName,
         doseText: rx.doseText,
         doctorName: session.fullName,
@@ -3201,14 +3508,34 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         const uid = auth.currentUser.uid;
         const injRef = doc(db, `centers/${session.centerId}/injections`, record.id);
         const rxRef = doc(db, `centers/${session.centerId}/prescriptions`, rx.id);
+        const batchRef = doc(db, `centers/${session.centerId}/stockBatches`, batchLocal.id);
         try {
           await runTransaction(db, async (tx) => {
-            const rxSnap = await tx.get(rxRef);
-            if (!rxSnap.exists() || rxSnap.data().status !== 'active') {
-              throw new Error('RX_BLOCK:الوصفة غير نشطة أو غير موجودة.');
+            const [rxSnap, batchSnap] = await Promise.all([tx.get(rxRef), tx.get(batchRef)]);
+            if (!rxSnap.exists() || rxSnap.data().status !== 'active' || rxSnap.data().patientId !== patientId) {
+              throw new Error('RX_BLOCK:الوصفة غير نشطة أو لا تخص هذا المريض.');
+            }
+            if (!batchSnap.exists()) {
+              throw new Error('RX_BLOCK:وثيقة التشغيلة غير موجودة في المخزن.');
+            }
+            const liveBatch = batchSnap.data() as StockBatch;
+            if (liveBatch.quarantined) {
+              throw new Error('RX_BLOCK:التشغيلة محجورة ولا يجوز صرفها.');
+            }
+            if (liveBatch.quantity <= 0) {
+              throw new Error('RX_BLOCK:رصيد التشغيلة غير كافٍ.');
+            }
+            if (isBatchExpired(liveBatch.expiryDate, today)) {
+              throw new Error(`RX_BLOCK:ممنوع صرف تشغيلة منتهية الصلاحية (${liveBatch.batchNumber} — ${liveBatch.expiryDate}).`);
             }
             tx.set(injRef, {
-              ...sanitizeForFirestore(record as unknown as Record<string, unknown>),
+              ...sanitizeForFirestore({
+                ...record,
+                doseText: String(rxSnap.data().doseText),
+                medicationName: String(rxSnap.data().medicationName),
+                batchNumber: liveBatch.batchNumber,
+                expiryDate: liveBatch.expiryDate,
+              } as unknown as Record<string, unknown>),
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
               createdBy: uid,
@@ -3230,12 +3557,12 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         'injection.dispense',
         'injections',
         record.id,
-        `صرف ${rx.medicationName} (${rx.doseText}) — تشغيلة ${data.batchNumber} صالحة حتى ${data.expiryDate}`,
+        `صرف ${rx.medicationName} (${rx.doseText}) — تشغيلة ${batchLocal.batchNumber} صالحة حتى ${batchLocal.expiryDate}`,
         patient.branchId
       );
       showToast('تم تسجيل صرف الجرعة وتوثيق التشغيلة');
     },
-    [session, state.patients, state.prescriptions, appendAudit, showToast]
+    [session, state.patients, state.prescriptions, state.stockBatches, appendAudit, showToast]
   );
 
   const updateInjectionSideEffects = useCallback(
@@ -3635,6 +3962,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
             tx.update(invRef, {
               paidPiasters: txPaid,
               remainingPiasters: txRem,
+              lastPaymentId: payId,
               status: txRem === 0 ? 'paid' : 'partial',
               updatedAt: serverTimestamp(),
             });
@@ -3683,7 +4011,14 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         payments: [payment, ...prev.payments],
         invoices: prev.invoices.map((i) =>
           i.id === inv.id
-            ? { ...i, paidPiasters: nextPaid, remainingPiasters: nextRemaining, status: nextInvStatus, updatedAt: now }
+            ? {
+                ...i,
+                paidPiasters: nextPaid,
+                remainingPiasters: nextRemaining,
+                lastPaymentId: payId,
+                status: nextInvStatus,
+                updatedAt: now,
+              }
             : i
         ),
         cashDrawers: drawer
@@ -4316,6 +4651,93 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       showToast(status === 'approved' ? 'تمت الموافقة على الإجازة.' : 'تم رفض الإجازة.');
     },
     [session, showToast]
+  );
+
+  const recordServiceRating = useCallback(
+    async (payload: {
+      appointmentId: string;
+      branchId: string;
+      patientId: string;
+      patientName: string;
+      serviceName: string;
+      score: 1 | 2 | 3 | 4 | 5;
+      notes: string;
+      ratingDate: string;
+    }) => {
+      if (!session) throw new Error('يجب تسجيل الدخول أولاً.');
+      if (!getRoleMeta(session.role).canAccessPatients) {
+        throw new Error('غير مصرح بتسجيل تقييم الخدمة.');
+      }
+      const cleanScore = Math.min(5, Math.max(1, Math.round(payload.score))) as 1 | 2 | 3 | 4 | 5;
+      const safeAptId = payload.appointmentId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100);
+      const id = `rat_${safeAptId}`;
+      const existing = state.ratings.find((r) => r.id === id);
+      const now = new Date().toISOString();
+
+      const record: ServiceRating = {
+        id,
+        centerId: session.centerId,
+        branchId: payload.branchId,
+        appointmentId: payload.appointmentId,
+        patientId: payload.patientId,
+        patientName: payload.patientName,
+        serviceName: payload.serviceName,
+        score: cleanScore,
+        notes: payload.notes.trim().slice(0, 400),
+        ratingDate: payload.ratingDate || todayYmd(),
+        recordedByName: session.fullName,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+        createdBy: existing?.createdBy || session.uid,
+      };
+
+      if (session.environment === 'production' && auth.currentUser) {
+        const ref = doc(db, `centers/${session.centerId}/ratings`, id);
+        try {
+          if (existing) {
+            await updateDoc(ref, {
+              score: cleanScore,
+              notes: record.notes,
+              recordedByName: session.fullName,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(ref, {
+              ...sanitizeForFirestore(record as unknown as Record<string, unknown>),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: auth.currentUser.uid,
+            });
+          }
+        } catch (error) {
+          showToast('تعذر حفظ التقييم حالياً.', 'error');
+          handleFirestoreError(
+            error,
+            existing ? OperationType.UPDATE : OperationType.CREATE,
+            `centers/${session.centerId}/ratings/${id}`
+          );
+        }
+      }
+
+      setState((prev) => {
+        const exists = prev.ratings.some((r) => r.id === id);
+        return {
+          ...prev,
+          ratings: exists
+            ? prev.ratings.map((r) => (r.id === id ? record : r))
+            : [record, ...prev.ratings],
+        };
+      });
+      await appendAudit(
+        'rating.record',
+        'ratings',
+        id,
+        `تقييم خدمة ${payload.serviceName} للمريض ${payload.patientName}: ${cleanScore} من 5`,
+        payload.branchId
+      );
+      showToast(`تم حفظ تقييم الخدمة (${cleanScore} من 5).`);
+    },
+    [session, state.ratings, appendAudit, showToast]
   );
 
   const saveCommission = useCallback(
@@ -5396,6 +5818,180 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     [session, state.maintenance, appendAudit, showToast]
   );
 
+  const saveServiceItem = useCallback(
+    async (
+      data: Pick<ServiceItem, 'name' | 'category' | 'durationMin' | 'pricePiasters' | 'description' | 'isActive'>,
+      id?: string
+    ) => {
+      if (!session) return;
+      if (session.role !== 'system_admin' && session.role !== 'branch_manager') {
+        throw new Error('إضافة أو تعديل الخدمات مخصص للإدارة فقط.');
+      }
+      const now = new Date().toISOString();
+      const targetId = id || makeId('svc');
+      const targetBranchId = activeBranchId || session.branchId;
+      const existing = id ? state.services.find((s) => s.id === id) : undefined;
+      const existsInFirestore = Boolean(existing?.createdAt);
+
+      if (session.environment === 'production' && auth.currentUser) {
+        const path = `centers/${session.centerId}/services`;
+        try {
+          const clean = sanitizeForFirestore({
+            name: data.name.trim(),
+            category: data.category,
+            durationMin: data.durationMin,
+            pricePiasters: data.pricePiasters,
+            description: (data.description || '').trim(),
+            isActive: data.isActive,
+          } as Record<string, unknown>);
+          if (id && existsInFirestore) {
+            await updateDoc(doc(db, path, targetId), { ...clean, updatedAt: serverTimestamp() });
+          } else {
+            await setDoc(doc(db, path, targetId), {
+              ...clean,
+              centerId: session.centerId,
+              branchId: existing?.branchId || targetBranchId,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: auth.currentUser.uid,
+            });
+          }
+        } catch (error) {
+          showToast('تعذر حفظ الخدمة في قاعدة البيانات', 'error');
+          handleFirestoreError(
+            error,
+            id && existsInFirestore ? OperationType.UPDATE : OperationType.CREATE,
+            `${path}/${targetId}`
+          );
+        }
+      }
+
+      if (existing) {
+        setState((prev) => ({
+          ...prev,
+          services: prev.services.map((s) =>
+            s.id === targetId
+              ? {
+                  ...s,
+                  ...data,
+                  name: data.name.trim(),
+                  description: (data.description || '').trim(),
+                  updatedAt: now,
+                  createdAt: s.createdAt || now,
+                }
+              : s
+          ),
+        }));
+        await appendAudit('service.update', 'services', targetId, `تعديل الخدمة: ${data.name.trim()}`);
+        showToast('تم تحديث الخدمة بنجاح');
+      } else {
+        const record: ServiceItem = {
+          id: targetId,
+          centerId: session.centerId,
+          branchId: targetBranchId,
+          name: data.name.trim(),
+          category: data.category,
+          durationMin: data.durationMin,
+          pricePiasters: data.pricePiasters,
+          description: (data.description || '').trim(),
+          isActive: data.isActive,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: session.uid,
+        };
+        setState((prev) => ({ ...prev, services: [record, ...prev.services] }));
+        await appendAudit('service.create', 'services', targetId, `إضافة خدمة جديدة: ${record.name}`);
+        showToast('تم إضافة الخدمة بنجاح');
+      }
+    },
+    [session, activeBranchId, state.services, appendAudit, showToast]
+  );
+
+  const setPatientWhatsAppConsent = useCallback(
+    async (patientId: string, consent: boolean) => {
+      if (!session) return;
+      const patient = state.patients.find((p) => p.id === patientId);
+      if (!patient) return;
+      const now = new Date().toISOString();
+      const consentAt = consent ? now : '';
+      if (session.environment === 'production' && auth.currentUser) {
+        const path = `centers/${session.centerId}/patients`;
+        try {
+          await updateDoc(doc(db, path, patientId), {
+            whatsappConsent: consent,
+            whatsappConsentAt: consentAt,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          showToast('تعذر تحديث موافقة واتساب للمريض', 'error');
+          handleFirestoreError(error, OperationType.UPDATE, `${path}/${patientId}`);
+        }
+      }
+      setState((prev) => ({
+        ...prev,
+        patients: prev.patients.map((p) =>
+          p.id === patientId
+            ? { ...p, whatsappConsent: consent, whatsappConsentAt: consentAt, updatedAt: now }
+            : p
+        ),
+      }));
+      await appendAudit(
+        'patient.whatsapp_consent',
+        'patients',
+        patientId,
+        consent
+          ? `تسجيل موافقة واتساب للمريض ${patient.fullName}`
+          : `سحب موافقة واتساب للمريض ${patient.fullName}`,
+        patient.branchId
+      );
+      showToast(consent ? 'تم تسجيل موافقة المريض على رسائل واتساب.' : 'تم إيقاف رسائل واتساب لهذا المريض.');
+    },
+    [session, state.patients, appendAudit, showToast]
+  );
+
+  const logWhatsAppMessage = useCallback(
+    async (payload: {
+      patientId: string;
+      patientName: string;
+      branchId: string;
+      phone: string;
+      messageType: WhatsAppMessageLog['messageType'];
+    }) => {
+      if (!session) return;
+      const now = new Date().toISOString();
+      const logId = makeId('wamsg');
+      if (session.environment === 'production' && auth.currentUser) {
+        const path = `centers/${session.centerId}/messageLog`;
+        try {
+          await setDoc(doc(db, path, logId), {
+            centerId: session.centerId,
+            branchId: payload.branchId,
+            patientId: payload.patientId,
+            patientName: payload.patientName,
+            phone: payload.phone,
+            messageType: payload.messageType,
+            channel: 'wa_me_manual',
+            sentByName: session.fullName,
+            sentAt: now,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            createdBy: auth.currentUser.uid,
+          });
+        } catch {
+          // Non-blocking audit log
+        }
+      }
+      await appendAudit(
+        'whatsapp.manual_link',
+        'messageLog',
+        logId,
+        `تجهيز رابط واتساب (${payload.messageType}) للمريض ${payload.patientName}`,
+        payload.branchId
+      );
+    },
+    [session, appendAudit]
+  );
+
   const resetSandbox = useCallback(() => {
     const fresh = createSandboxSeed();
     setState(fresh);
@@ -5463,15 +6059,20 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     stockCounts: state.stockCounts,
     devices: state.devices,
     maintenance: state.maintenance,
+    ratings: state.ratings,
     services: state.services,
     auditLog: state.auditLog,
     settings: state.settings,
     duplicateGroups,
+    rejectedAuthInfo,
+    clearRejectedAuthInfo,
     toast,
     clearToast,
     showToast,
     loginSandbox,
     loginWithGoogle,
+    loginWithEmailPassword,
+    requestPasswordReset,
     markTwoFactorVerified,
     logout,
     saveBranch,
@@ -5545,6 +6146,10 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     saveClinicDevice,
     saveDeviceMaintenance,
     updateMaintenanceStatus,
+    recordServiceRating,
+    saveServiceItem,
+    setPatientWhatsAppConsent,
+    logWhatsAppMessage,
     saveSettings,
     resetSandbox,
     getPatientMedicalProfile,

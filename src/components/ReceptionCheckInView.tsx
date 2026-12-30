@@ -9,11 +9,16 @@ import {
   ScanLine,
   UserRound,
   QrCode,
+  Star,
+  X,
+  Loader2,
+  MessageCircle,
 } from 'lucide-react';
 import { useItqan, type QrLookupResult } from '../context/ItqanContext';
 import { formatArabicDateTime } from '../lib/money';
 import { todayYmd } from '../lib/seedData';
-import type { AppointmentStatus } from '../types/domain';
+import type { Appointment, AppointmentStatus } from '../types/domain';
+import { WhatsAppActionModal } from './WhatsAppActionModal';
 
 interface Props {
   onOpenPatient: (patientId: string) => void;
@@ -38,14 +43,26 @@ const STATUS_LABEL: Record<AppointmentStatus, string> = {
   no_show: 'لم يحضر',
 };
 
+const SCORE_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: 'ضعيف',
+  2: 'مقبول',
+  3: 'جيد',
+  4: 'جيد جداً',
+  5: 'ممتاز',
+};
+
 export function ReceptionCheckInView({ onOpenPatient }: Props) {
   const {
     session,
     activeBranchId,
     accessibleBranches,
+    patients,
     appointments,
+    ratings,
     lookupCardByQrToken,
     checkInAppointment,
+    updateAppointmentStatus,
+    recordServiceRating,
     showToast,
   } = useItqan();
 
@@ -54,8 +71,16 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
   const [result, setResult] = useState<QrLookupResult | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const [scannerEngine, setScannerEngine] = useState<'native' | 'jsqr' | null>(null);
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
+  const [completingId, setCompletingId] = useState<string | null>(null);
+
+  // Service rating modal state (1 to 5 recorded by Reception after session)
+  const [ratingTarget, setRatingTarget] = useState<Appointment | null>(null);
+  const [ratingScore, setRatingScore] = useState<1 | 2 | 3 | 4 | 5 | null>(null);
+  const [ratingNotes, setRatingNotes] = useState('');
+  const [ratingError, setRatingError] = useState('');
+  const [savingRating, setSavingRating] = useState(false);
+  const [waApt, setWaApt] = useState<Appointment | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -74,10 +99,18 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [appointments, activeBranchId, today]);
 
+  const ratingsByAptId = useMemo(() => {
+    const map = new Map<string, { score: 1 | 2 | 3 | 4 | 5; notes: string }>();
+    for (const r of ratings) {
+      map.set(r.appointmentId, { score: r.score, notes: r.notes });
+    }
+    return map;
+  }, [ratings]);
+
   const arrivedCount = todayQueue.filter((a) =>
     ['arrived', 'in_session', 'completed'].includes(a.status)
   ).length;
-  const qrCheckedCount = todayQueue.filter((a) => a.checkedInMethod === 'qr').length;
+  const completedCount = todayQueue.filter((a) => a.status === 'completed').length;
 
   const stopCamera = () => {
     if (rafRef.current !== null) {
@@ -91,13 +124,67 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    setScannerEngine(null);
     setCameraActive(false);
   };
 
   useEffect(() => {
     return () => stopCamera();
   }, []);
+
+  const openRatingModal = (apt: Appointment) => {
+    const existing = ratingsByAptId.get(apt.id);
+    setRatingTarget(apt);
+    setRatingScore(existing?.score ?? null);
+    setRatingNotes(existing?.notes ?? '');
+    setRatingError('');
+  };
+
+  const closeRatingModal = () => {
+    setRatingTarget(null);
+    setRatingScore(null);
+    setRatingNotes('');
+    setRatingError('');
+  };
+
+  const handleSaveRating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ratingTarget) return;
+    if (!ratingScore) {
+      setRatingError('اختر تقييماً من 1 إلى 5 أولاً.');
+      return;
+    }
+    setRatingError('');
+    setSavingRating(true);
+    try {
+      await recordServiceRating({
+        appointmentId: ratingTarget.id,
+        branchId: ratingTarget.branchId,
+        patientId: ratingTarget.patientId,
+        patientName: ratingTarget.patientName,
+        serviceName: ratingTarget.serviceName,
+        score: ratingScore,
+        notes: ratingNotes,
+        ratingDate: ratingTarget.date || today,
+      });
+      closeRatingModal();
+    } catch (err) {
+      setRatingError(err instanceof Error ? err.message : 'تعذر حفظ التقييم.');
+    } finally {
+      setSavingRating(false);
+    }
+  };
+
+  const handleCompleteAndRate = async (apt: Appointment) => {
+    setCompletingId(apt.id);
+    try {
+      await updateAppointmentStatus(apt.id, 'completed');
+      openRatingModal({ ...apt, status: 'completed' });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر إنهاء الجلسة.', 'error');
+    } finally {
+      setCompletingId(null);
+    }
+  };
 
   const processToken = async (raw: string) => {
     const cleaned = raw.trim();
@@ -117,8 +204,15 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
         await checkInAppointment(target.id, 'qr');
         setResult({
           ...lookup,
-          todayAppointments: [{ ...target, status: 'arrived', checkedInMethod: 'qr', checkedInAt: new Date().toISOString() }],
-          message: `تم تسجيل حضور ${lookup.patient?.fullName || ''} تلقائياً عبر QR.`,
+          todayAppointments: [
+            {
+              ...target,
+              status: 'arrived',
+              checkedInMethod: 'qr',
+              checkedInAt: new Date().toISOString(),
+            },
+          ],
+          message: `تم تسجيل حضور ${lookup.patient?.fullName || ''} تلقائياً.`,
         });
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'تعذر تسجيل الحضور التلقائي.', 'error');
@@ -134,7 +228,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
   const startCamera = async () => {
     setCameraError('');
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError('هذا المتصفح لا يدعم تشغيل الكاميرا. استخدم قارئ USB أو الإدخال اليدوي.');
+      setCameraError('هذا المتصفح لا يدعم تشغيل الكاميرا. يمكنك استخدام قارئ الباركود أو الإدخال اليدوي.');
       return;
     }
 
@@ -164,7 +258,6 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           nativeDetector = null;
         }
       }
-      setScannerEngine(nativeDetector ? 'native' : 'jsqr');
 
       const handleDecoded = (rawValue: string) => {
         const cleaned = rawValue.trim();
@@ -225,7 +318,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
       });
     } catch {
       stopCamera();
-      setCameraError('تعذر فتح الكاميرا — تأكد من منح الإذن أو استخدم قارئ USB / الإدخال اليدوي.');
+      setCameraError('تعذر فتح الكاميرا. تأكد من منح الإذن أو استخدم الإدخال اليدوي.');
     }
   };
 
@@ -239,7 +332,12 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
               ...prev,
               todayAppointments: prev.todayAppointments?.map((a) =>
                 a.id === aptId
-                  ? { ...a, status: 'arrived', checkedInMethod: 'qr', checkedInAt: new Date().toISOString() }
+                  ? {
+                      ...a,
+                      status: 'arrived',
+                      checkedInMethod: 'qr',
+                      checkedInAt: new Date().toISOString(),
+                    }
                   : a
               ),
             }
@@ -253,115 +351,104 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-[#22304A]">استقبال QR وتسجيل الحضور</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5C6B82] tabular-nums">
+          <h1 className="text-2xl font-extrabold text-[#0B3F3A]">الاستقبال</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#4E615C] tabular-nums">
             <span>{activeBranch?.name || 'الفرع الحالي'}</span>
             <span aria-hidden="true">·</span>
             <span>{todayQueue.length} موعد اليوم</span>
             <span aria-hidden="true">·</span>
             <span>{arrivedCount} حضر</span>
             <span aria-hidden="true">·</span>
-            <span>{qrCheckedCount} عبر QR</span>
+            <span>{completedCount} مكتمل</span>
           </div>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-xs font-medium text-[#22304A] cursor-pointer select-none">
+        <label className="inline-flex min-h-[44px] items-center gap-2.5 text-sm font-bold text-[#0B3F3A] cursor-pointer select-none">
           <input
             type="checkbox"
             checked={autoCheckIn}
             onChange={(e) => setAutoCheckIn(e.target.checked)}
-            className="h-4 w-4 rounded border-[#CFD8E3] accent-[#1F7A70]"
+            className="h-4 w-4 rounded border-[#C3CCC0] accent-[#0B3F3A]"
           />
           <span>تسجيل حضور تلقائي عند المسح</span>
         </label>
       </div>
 
-      {/* Scanner & Result Grid */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Scanner Card */}
-        <section className="rounded-xl border border-[#E5EAF0] bg-white p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#22304A]">مسح كارت المريض</h2>
+      {/* Scanner & Lookup Result */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="space-y-5 rounded-xl border border-[#DCE2D8] bg-white p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-extrabold text-[#0B3F3A]">مسح كارت المريض</h2>
             {!cameraActive ? (
               <button
                 type="button"
                 onClick={startCamera}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 text-xs font-medium text-white hover:bg-[#186259] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] whitespace-nowrap cursor-pointer"
               >
-                <Camera className="h-4 w-4" />
+                <Camera className="h-4 w-4" aria-hidden="true" />
                 <span>تشغيل الكاميرا</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={stopCamera}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E5EAF0] bg-white px-3.5 text-xs font-medium text-[#5C6B82] hover:bg-[#FAFBFC] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DCE2D8] bg-white px-4 text-xs font-bold text-[#0B3F3A] transition-colors duration-150 hover:bg-[#FAFBF5] whitespace-nowrap cursor-pointer"
               >
-                <CameraOff className="h-4 w-4" />
+                <CameraOff className="h-4 w-4" aria-hidden="true" />
                 <span>إيقاف الكاميرا</span>
               </button>
             )}
           </div>
 
           {cameraActive && (
-            <div className="space-y-1.5">
-              <div className="relative overflow-hidden rounded-xl border border-[#E5EAF0] bg-[#162032] aspect-video">
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  className="h-full w-full object-cover"
-                />
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div className="h-40 w-40 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(22,32,50,0.35)]" />
-                </div>
+            <div className="relative overflow-hidden rounded-xl border border-[#DCE2D8] bg-[#0B3F3A] aspect-video">
+              <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-40 w-40 rounded-xl border-2 border-[#B8CD34]" />
               </div>
-              {scannerEngine && (
-                <p className="text-[11px] text-[#8896AA]">
-                  {scannerEngine === 'native'
-                    ? 'قارئ QR مدمج نشط (BarcodeDetector).'
-                    : 'قارئ QR بديل نشط (jsQR) — متوافق مع iPhone Safari وFirefox.'}
-                </p>
-              )}
             </div>
           )}
 
           {cameraError && (
-            <div className="rounded-lg border border-[#F0D9C8] bg-[#FBF1EA] px-3.5 py-2.5 text-xs leading-relaxed text-[#8F492C]">
+            <div
+              role="alert"
+              className="rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] px-4 py-3 text-xs leading-relaxed text-[#7D221A]"
+            >
               {cameraError}
             </div>
           )}
 
           <form onSubmit={handleManualSubmit} className="space-y-2.5">
-            <label className="block text-xs font-medium text-[#22304A]">
-              قارئ باركود USB أو إدخال رمز الكارت يدوياً
+            <label htmlFor="rosa-qr-input" className="block text-xs font-bold text-[#0B3F3A]">
+              إدخال رمز الكارت أو قارئ الباركود
             </label>
             <div className="flex gap-2">
               <input
+                id="rosa-qr-input"
                 ref={inputRef}
                 dir="ltr"
                 value={manualToken}
                 onChange={(e) => setManualToken(e.target.value)}
-                placeholder="itq_card_..."
-                className="h-11 flex-1 rounded-lg border border-[#CFD8E3] bg-[#FAFBFC] px-3 text-xs text-[#22304A] tabular-nums focus:border-[#1F7A70] focus:bg-white focus:outline-none"
+                placeholder="رمز الكارت"
+                className="min-h-[48px] flex-1 rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-sm text-[#0B3F3A] tabular-nums focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
               />
               <button
                 type="submit"
-                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-[#22304A] px-4 text-xs font-medium text-white hover:bg-[#1A263C] cursor-pointer"
+                className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-lg bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] cursor-pointer"
               >
-                <ScanLine className="h-4 w-4" />
-                <span>فحص</span>
+                <ScanLine className="h-4 w-4" aria-hidden="true" />
+                <span>بحث</span>
               </button>
             </div>
           </form>
 
           {session?.environment === 'sandbox' && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-[#EDF1F5] pt-3 text-[11px] text-[#8896AA]">
-              <span>اختبار سريع (تجريبية):</span>
+            <div className="flex flex-wrap items-center gap-2 border-t border-[#DCE2D8] pt-4 text-xs text-[#6E7E79]">
+              <span>تجربة سريعة:</span>
               <button
                 type="button"
                 onClick={() => {
@@ -369,9 +456,9 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                   setManualToken(t);
                   void processToken(t);
                 }}
-                className="rounded-md border border-[#CFE5E1] bg-[#EBF4F3] px-2.5 py-1 font-medium text-[#1F7A70] cursor-pointer"
+                className="min-h-[44px] rounded-lg bg-[#B8CD34] px-3.5 font-bold text-[#0B3F3A] transition-opacity duration-150 hover:opacity-90 cursor-pointer"
               >
-                كارت نشط (منى)
+                كارت نشط
               </button>
               <button
                 type="button"
@@ -380,7 +467,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                   setManualToken(t);
                   void processToken(t);
                 }}
-                className="rounded-md border border-[#F2C9C5] bg-[#FDF3F2] px-2.5 py-1 font-medium text-[#912018] cursor-pointer"
+                className="min-h-[44px] rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] px-3.5 font-bold text-[#7D221A] cursor-pointer"
               >
                 كارت ملغي
               </button>
@@ -388,27 +475,26 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           )}
         </section>
 
-        {/* Lookup Result Card */}
-        <section className="rounded-xl border border-[#E5EAF0] bg-white p-5 flex flex-col justify-center">
+        <section className="flex flex-col justify-center rounded-xl border border-[#DCE2D8] bg-white p-6">
           {!result ? (
             <div className="py-10 text-center">
-              <QrCode className="mx-auto h-9 w-9 text-[#CFD8E3]" />
-              <p className="mt-3 text-sm font-medium text-[#22304A]">بانتظار مسح الكارت</p>
-              <p className="mt-1 text-xs text-[#8896AA]">
-                تظهر هنا حالة الكارت ومواعيد اليوم دون عرض أي بيانات طبية حساسة.
+              <QrCode className="mx-auto h-9 w-9 text-[#C3CCC0]" aria-hidden="true" />
+              <p className="mt-3 text-base font-bold text-[#0B3F3A]">بانتظار مسح الكارت</p>
+              <p className="mt-1.5 text-sm text-[#4E615C]">
+                ستظهر هنا حالة الكارت ومواعيد المريض اليوم.
               </p>
             </div>
           ) : result.status === 'ok' && result.patient ? (
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#1F7A70]" />
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0B3F3A]" aria-hidden="true" />
                   <div>
-                    <div className="text-xs font-medium text-[#1F7A70]">كارت نشط ومطابق</div>
-                    <h3 className="mt-0.5 text-base font-semibold text-[#22304A]">
+                    <div className="text-xs font-bold text-[#0B3F3A]">كارت نشط</div>
+                    <h3 className="mt-0.5 text-lg font-extrabold text-[#0B3F3A]">
                       {result.patient.fullName}
                     </h3>
-                    <div className="text-xs text-[#5C6B82] tabular-nums">
+                    <div className="text-xs text-[#4E615C] tabular-nums">
                       رقم الملف: {result.patient.fileNo}
                     </div>
                   </div>
@@ -416,35 +502,33 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                 <button
                   type="button"
                   onClick={() => onOpenPatient(result.patient!.id)}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5EAF0] px-2.5 text-xs text-[#5C6B82] hover:text-[#1F7A70] cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE2D8] px-3.5 text-xs font-bold text-[#0B3F3A] hover:bg-[#FAFBF5] cursor-pointer"
                 >
-                  <UserRound className="h-3.5 w-3.5" />
+                  <UserRound className="h-4 w-4" aria-hidden="true" />
                   <span>الملف</span>
                 </button>
               </div>
 
               {result.patient.hasActiveContraindication && (
-                <div className="flex items-start gap-2 rounded-lg border border-[#F2C9C5] bg-[#FDF3F2] px-3.5 py-2.5 text-xs text-[#912018]">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>
-                    تنبيه: يوجد مانع طبي نشط مسجل في ملف المريض — يجب مراجعة الطبيب قبل الأجهزة أو الحقن.
-                  </span>
+                <div className="flex items-start gap-2.5 rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] px-4 py-3 text-xs leading-relaxed text-[#7D221A]">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>يوجد تنبيه طبي نشط في ملف المريض — يرجى مراجعة الطبيب قبل الجلسة.</span>
                 </div>
               )}
 
-              <div className="space-y-2 border-t border-[#EDF1F5] pt-3">
-                <div className="text-xs font-semibold text-[#22304A]">مواعيد المريض اليوم</div>
+              <div className="space-y-2.5 border-t border-[#DCE2D8] pt-4">
+                <div className="text-xs font-bold text-[#0B3F3A]">مواعيد اليوم</div>
                 {result.todayAppointments && result.todayAppointments.length > 0 ? (
                   result.todayAppointments.map((apt) => (
                     <div
                       key={apt.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-[#E5EAF0] bg-[#FAFBFC] px-3.5 py-2.5"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] px-4 py-3"
                     >
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-[#22304A]">
+                        <div className="truncate text-sm font-bold text-[#0B3F3A]">
                           {apt.serviceName}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-[#5C6B82] tabular-nums">
+                        <div className="mt-0.5 text-xs text-[#4E615C] tabular-nums">
                           {apt.startTime} · {apt.roomName} · {STATUS_LABEL[apt.status]}
                         </div>
                       </div>
@@ -453,37 +537,37 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                           type="button"
                           disabled={checkingInId === apt.id}
                           onClick={() => handleConfirmCheckIn(apt.id)}
-                          className="shrink-0 rounded-lg bg-[#1F7A70] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#186259] disabled:opacity-60 cursor-pointer"
+                          className="min-h-[44px] shrink-0 rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-60 cursor-pointer"
                         >
                           {checkingInId === apt.id ? 'جاري التسجيل...' : 'تسجيل حضور'}
                         </button>
                       ) : (
-                        <span className="shrink-0 text-[11px] font-medium text-[#1F7A70]">
-                          {apt.checkedInMethod === 'qr' ? 'حضر بـ QR' : STATUS_LABEL[apt.status]}
+                        <span className="shrink-0 text-xs font-bold text-[#0B3F3A]">
+                          {STATUS_LABEL[apt.status]}
                         </span>
                       )}
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-[#8896AA]">لا توجد مواعيد محجوزة لهذا المريض اليوم في هذا الفرع.</p>
+                  <p className="text-sm text-[#6E7E79]">لا توجد مواعيد محجوزة اليوم.</p>
                 )}
               </div>
             </div>
           ) : (
-            <div className="space-y-3 rounded-xl border border-[#F2C9C5] bg-[#FDF3F2] p-5 text-[#912018]">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <Ban className="h-5 w-5 shrink-0" />
+            <div className="space-y-3 rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] p-5 text-[#7D221A]">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <Ban className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>
                   {result.status === 'revoked'
-                    ? 'كارت ملغي — لا يُقبل لتسجيل الحضور'
+                    ? 'كارت ملغي'
                     : result.status === 'wrong_branch'
                       ? 'الكارت تابع لفرع آخر'
-                      : 'رمز الكارت غير صالح أو غير مسجل'}
+                      : 'رمز الكارت غير صالح'}
                 </span>
               </div>
               <p className="text-xs leading-relaxed">{result.message}</p>
               {result.card?.revokedAt && (
-                <p className="text-[11px] tabular-nums opacity-80">
+                <p className="text-xs tabular-nums opacity-80">
                   تاريخ الإلغاء: {formatArabicDateTime(result.card.revokedAt)}
                 </p>
               )}
@@ -492,62 +576,250 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
         </section>
       </div>
 
-      {/* Today's Queue */}
-      <section className="overflow-hidden rounded-xl border border-[#E5EAF0] bg-white">
-        <div className="border-b border-[#EDF1F5] bg-[#FAFBFC] px-5 py-3 text-xs font-semibold text-[#22304A]">
-          قائمة حضور اليوم — {activeBranch?.name || 'الفرع الحالي'} ({todayQueue.length})
+      {/* Today's Queue with 1–5 Service Rating after Session */}
+      <section className="overflow-hidden rounded-xl border border-[#DCE2D8] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE2D8] bg-[#FAFBF5] px-6 py-4">
+          <h2 className="text-sm font-extrabold text-[#0B3F3A]">
+            قائمة حضور اليوم — {activeBranch?.name || 'الفرع الحالي'}
+          </h2>
+          <span className="text-xs font-bold text-[#4E615C] tabular-nums">
+            {todayQueue.length} موعد
+          </span>
         </div>
+
         {todayQueue.length === 0 ? (
-          <div className="px-5 py-10 text-center text-xs text-[#8896AA]">
-            لا توجد مواعيد مجدولة لهذا اليوم.
+          <div className="px-6 py-14 text-center">
+            <p className="text-sm font-bold text-[#0B3F3A]">لا توجد مواعيد مجدولة اليوم</p>
+            <p className="mt-1 text-xs text-[#6E7E79]">
+              عند إضافة مواعيد اليوم ستظهر هنا لتسجيل الحضور وتقييم الخدمة.
+            </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#EDF1F5]">
-            {todayQueue.map((apt) => (
-              <div
-                key={apt.id}
-                className="flex flex-col gap-2 px-5 py-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-12 shrink-0 font-semibold text-[#22304A] tabular-nums">
-                    {apt.startTime}
-                  </span>
-                  <div className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => onOpenPatient(apt.patientId)}
-                      className="truncate font-semibold text-[#22304A] hover:text-[#1F7A70] cursor-pointer"
-                    >
-                      {apt.patientName}
-                    </button>
-                    <div className="truncate text-[11px] text-[#5C6B82]">
-                      {apt.serviceName} · {apt.roomName}
-                      {apt.deviceName ? ` · ${apt.deviceName}` : ''}
+          <div className="divide-y divide-[#DCE2D8]">
+            {todayQueue.map((apt) => {
+              const savedRating = ratingsByAptId.get(apt.id);
+              return (
+                <div
+                  key={apt.id}
+                  className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-center gap-4">
+                    <span className="w-12 shrink-0 text-sm font-extrabold text-[#0B3F3A] tabular-nums">
+                      {apt.startTime}
+                    </span>
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onOpenPatient(apt.patientId)}
+                        className="truncate text-sm font-bold text-[#0B3F3A] hover:underline cursor-pointer"
+                      >
+                        {apt.patientName}
+                      </button>
+                      <div className="mt-0.5 truncate text-xs text-[#4E615C]">
+                        {apt.serviceName}
+                        <span className="mx-1.5" aria-hidden="true">
+                          ·
+                        </span>
+                        {apt.roomName}
+                        <span className="mx-1.5" aria-hidden="true">
+                          ·
+                        </span>
+                        {STATUS_LABEL[apt.status]}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {apt.checkedInMethod === 'qr' && (
-                    <span className="rounded-md bg-[#EBF4F3] px-2 py-0.5 text-[11px] font-medium text-[#1F7A70]">
-                      QR
-                    </span>
-                  )}
-                  <span className="text-[#5C6B82]">{STATUS_LABEL[apt.status]}</span>
-                  {apt.status === 'booked' && (
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {savedRating && (
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0B3F3A] tabular-nums">
+                        <Star className="h-3.5 w-3.5 fill-[#B8CD34] text-[#0B3F3A]" aria-hidden="true" />
+                        <span>{savedRating.score}/5</span>
+                      </span>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => handleConfirmCheckIn(apt.id)}
-                      className="rounded-md border border-[#E5EAF0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#22304A] hover:border-[#1F7A70] hover:text-[#1F7A70] cursor-pointer"
+                      onClick={() => setWaApt(apt)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE2D8] bg-white px-3.5 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] whitespace-nowrap cursor-pointer"
+                      aria-label={`واتساب ${apt.patientName}`}
                     >
-                      تسجيل حضور
+                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>واتساب</span>
                     </button>
-                  )}
+
+                    {apt.status === 'booked' && (
+                      <button
+                        type="button"
+                        disabled={checkingInId === apt.id}
+                        onClick={() => handleConfirmCheckIn(apt.id)}
+                        className="min-h-[44px] rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                      >
+                        تسجيل حضور
+                      </button>
+                    )}
+
+                    {(apt.status === 'arrived' || apt.status === 'in_session') && (
+                      <button
+                        type="button"
+                        disabled={completingId === apt.id}
+                        onClick={() => void handleCompleteAndRate(apt)}
+                        className="min-h-[44px] rounded-lg border border-[#0B3F3A] bg-white px-4 text-xs font-bold text-[#0B3F3A] transition-colors duration-150 hover:bg-[#0B3F3A]/5 disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                      >
+                        {completingId === apt.id ? 'جاري الإنهاء...' : 'إنهاء وتقييم'}
+                      </button>
+                    )}
+
+                    {apt.status === 'completed' && (
+                      <button
+                        type="button"
+                        onClick={() => openRatingModal(apt)}
+                        className={`min-h-[44px] rounded-lg px-4 text-xs font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                          savedRating
+                            ? 'border border-[#DCE2D8] bg-[#FAFBF5] text-[#0B3F3A] hover:border-[#0B3F3A]'
+                            : 'bg-[#B8CD34] text-[#0B3F3A] hover:opacity-90'
+                        }`}
+                      >
+                        {savedRating ? 'تعديل التقييم' : 'تقييم الخدمة'}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
+
+      {/* 1–5 Service Rating Modal */}
+      {ratingTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/35 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rosa-rating-title"
+          onClick={closeRatingModal}
+        >
+          <form
+            onSubmit={handleSaveRating}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-5 rounded-xl border border-[#DCE2D8] bg-[#FAFBF5] p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="rosa-rating-title" className="text-lg font-extrabold text-[#0B3F3A]">
+                  تقييم الخدمة
+                </h3>
+                <p className="mt-1 text-xs text-[#4E615C]">
+                  {ratingTarget.patientName} · {ratingTarget.serviceName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeRatingModal}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#4E615C] hover:bg-[#0B3F3A]/5 hover:text-[#0B3F3A] cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div>
+              <span className="block text-xs font-bold text-[#0B3F3A]">
+                اختر تقييم المريض من 1 إلى 5
+              </span>
+              <div className="mt-3 grid grid-cols-5 gap-2" role="radiogroup" aria-label="درجة التقييم">
+                {([1, 2, 3, 4, 5] as const).map((score) => {
+                  const selected = ratingScore === score;
+                  return (
+                    <button
+                      key={score}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        setRatingScore(score);
+                        setRatingError('');
+                      }}
+                      className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-lg border text-sm font-extrabold tabular-nums transition-colors duration-150 cursor-pointer ${
+                        selected
+                          ? 'border-[#0B3F3A] bg-[#B8CD34] text-[#0B3F3A]'
+                          : 'border-[#DCE2D8] bg-white text-[#0B3F3A] hover:border-[#0B3F3A]'
+                      }`}
+                    >
+                      <Star
+                        className={`h-4 w-4 ${selected ? 'fill-[#0B3F3A]' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>{score}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {ratingScore && (
+                <p className="mt-2 text-center text-xs font-bold text-[#0B3F3A]">
+                  {SCORE_LABELS[ratingScore]} ({ratingScore} من 5)
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="rosa-rating-notes" className="block text-xs font-bold text-[#0B3F3A]">
+                ملاحظة قصيرة (اختياري)
+              </label>
+              <textarea
+                id="rosa-rating-notes"
+                rows={3}
+                maxLength={400}
+                value={ratingNotes}
+                onChange={(e) => setRatingNotes(e.target.value)}
+                placeholder="رأي المريض أو أي ملاحظة لتحسين الخدمة"
+                className="mt-1.5 w-full rounded-lg border border-[#C3CCC0] bg-white px-3.5 py-2.5 text-sm text-[#0B3F3A] placeholder:text-[#8A9793] focus:border-[#0B3F3A] focus:outline-none"
+              />
+            </div>
+
+            {ratingError && (
+              <p role="alert" className="text-xs font-bold text-[#7D221A]">
+                {ratingError}
+              </p>
+            )}
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={closeRatingModal}
+                className="min-h-[48px] flex-1 rounded-lg border border-[#DCE2D8] bg-white px-4 text-sm font-bold text-[#0B3F3A] hover:bg-[#FAFBF5] cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={savingRating}
+                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#0B3F3A] px-4 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
+              >
+                {savingRating && (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#B8CD34]" aria-hidden="true" />
+                )}
+                <span>{savingRating ? 'جاري الحفظ...' : 'حفظ التقييم'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {waApt && (() => {
+        const patient = patients.find((p) => p.id === waApt.patientId);
+        if (!patient) return null;
+        return (
+          <WhatsAppActionModal
+            patient={patient}
+            initialType="confirmation"
+            branchName={activeBranch?.name}
+            date={waApt.date}
+            time={waApt.startTime}
+            onClose={() => setWaApt(null)}
+          />
+        );
+      })()}
     </div>
   );
 }
