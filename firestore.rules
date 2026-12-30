@@ -24,6 +24,23 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    // Internal synthetic emails (username@rosa.invalid) skip email_verified ONLY.
+    // They NEVER get system_admin privileges and have ZERO access unless an active
+    // manager-created document exists at /centers/{centerId}/users/{request.auth.uid}.
+    function isValidUsername(uname) {
+      return uname is string && uname.matches('^[a-z0-9_\\-]{3,32}$');
+    }
+
+    function isStaffUsernameAuth() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[a-z0-9_\\-]{3,32}@rosa\\.invalid$');
+    }
+
+    function isSignedInStaff() {
+      return isSignedIn() || isStaffUsernameAuth();
+    }
+
     // Authoritative system_admin document created MANUALLY from Firebase Console.
     // Clients can NEVER create, update, delete, or list /systemAdmins.
     function systemAdminPath() {
@@ -54,7 +71,7 @@ service cloud.firestore {
     }
 
     function hasStaffProfile(centerId) {
-      return isSignedIn() && exists(staffPath(centerId));
+      return isSignedInStaff() && exists(staffPath(centerId));
     }
 
     function staffData(centerId) {
@@ -162,17 +179,20 @@ service cloud.firestore {
 
     function isValidStaffUser(data, centerId) {
       return data.keys().hasAll(['centerId', 'branchId', 'fullName', 'email', 'role', 'twoFactorEnabled', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
-        && data.keys().hasOnly(['centerId', 'branchId', 'branchIds', 'uid', 'fullName', 'email', 'phone', 'role', 'specialty', 'licenseNo', 'twoFactorEnabled', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'branchIds', 'uid', 'username', 'fullName', 'email', 'phone', 'role', 'specialty', 'licenseNo', 'twoFactorEnabled', 'mustChangePassword', 'passwordChangedAt', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
         && data.centerId == centerId
         && isValidId(data.branchId)
         && (!('branchIds' in data) || (data.branchIds is list && data.branchIds.size() <= 20))
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && (!('username' in data) || data.username == '' || isValidUsername(data.username))
         && isValidOptionalString(data, 'phone', 20)
         && data.role in ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist', 'inventory']
         && isValidOptionalString(data, 'specialty', 100)
         && isValidOptionalString(data, 'licenseNo', 60)
         && isValidOptionalString(data, 'uid', 128)
+        && (!('mustChangePassword' in data) || data.mustChangePassword is bool)
+        && isValidOptionalString(data, 'passwordChangedAt', 40)
         && data.twoFactorEnabled is bool
         && data.isActive is bool
         && data.createdBy is string && data.createdBy.size() <= 128;
@@ -409,11 +429,37 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // 2. Staff Users (authoritative RBAC source; only system_admin may create/edit roles)
+      // 2. Staff Users (authoritative RBAC source)
+      // - system_admin may manage staff in any branch (no self role/branch/active mutation).
+      // - branch_manager may create/update staff ONLY inside their own branch and NEVER system_admin or branch_manager.
+      // - A staff member may update ONLY their own mustChangePassword (true -> false) while active.
+      // - Username accounts (@rosa.invalid) require an atomic /usernames/{username} lock doc in the same writeBatch.
+      function usernameLockPath(cId, uname) {
+        return /databases/$(database)/documents/centers/$(cId)/usernames/$(uname);
+      }
+
+      function hasValidUsernameLink(cId, userDocId, data) {
+        return !('username' in data) || data.username == '' || (
+          isValidUsername(data.username)
+          && data.email == data.username + '@rosa.invalid'
+          && (!('uid' in data) || data.uid == userDocId)
+          && existsAfter(usernameLockPath(cId, data.username))
+          && getAfter(usernameLockPath(cId, data.username)).data.uid == userDocId
+          && getAfter(usernameLockPath(cId, data.username)).data.username == data.username
+          && getAfter(usernameLockPath(cId, data.username)).data.branchId == data.branchId
+        );
+      }
+
+      function branchManagerAllowedTarget(cId, data) {
+        return inSameBranch(cId, data.branchId)
+          && data.role in ['reception', 'doctor', 'specialist', 'inventory']
+          && (!('branchIds' in data) || (data.branchIds is list && data.branchIds.size() == 1 && data.branchIds[0] == data.branchId));
+      }
+
       match /users/{userDocId} {
         allow get: if isValidId(centerId) && isValidId(userDocId) && (
           isSystemAdmin(centerId)
-          || (isSignedIn() && request.auth.uid == userDocId)
+          || (isSignedInStaff() && request.auth.uid == userDocId)
           || (isManagement(centerId) && inSameBranch(centerId, existing().branchId))
         );
         allow list: if isValidId(centerId) && (
@@ -422,19 +468,82 @@ service cloud.firestore {
         );
         allow create: if isValidId(centerId)
           && isValidId(userDocId)
-          && isSystemAdmin(centerId)
           && isValidStaffUser(incoming(), centerId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && incoming().createdBy == request.auth.uid;
+          && incoming().createdBy == request.auth.uid
+          && !(incoming().role == 'system_admin' && incoming().email.matches('.*@rosa\\.invalid$'))
+          && hasValidUsernameLink(centerId, userDocId, incoming())
+          && (
+            isSystemAdmin(centerId)
+            || (isManagement(centerId) && branchManagerAllowedTarget(centerId, incoming()))
+          );
         allow update: if isValidId(centerId)
           && isValidId(userDocId)
           && isValidStaffUser(incoming(), centerId)
-          && isSystemAdmin(centerId)
           && incoming().createdAt == existing().createdAt
           && incoming().createdBy == existing().createdBy
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && !(incoming().role == 'system_admin' && incoming().email.matches('.*@rosa\\.invalid$'))
+          && (!('username' in existing()) || existing().username == '' || (
+              incoming().username == existing().username
+              && incoming().email == existing().email
+          ))
+          && (
+            // Self-update strictly limited to clearing mustChangePassword (true -> false) while active
+            (isSignedInStaff()
+              && request.auth.uid == userDocId
+              && existing().isActive == true
+              && existing().mustChangePassword == true
+              && incoming().mustChangePassword == false
+              && incoming().role == existing().role
+              && incoming().branchId == existing().branchId
+              && incoming().isActive == existing().isActive
+              && incoming().email == existing().email
+              && incoming().diff(existing()).affectedKeys().hasOnly(['mustChangePassword', 'passwordChangedAt', 'updatedAt']))
+            // System admin update (never mutating own role, branch, or active status)
+            || (isSystemAdmin(centerId)
+              && (request.auth.uid != userDocId || (
+                incoming().role == existing().role
+                && incoming().branchId == existing().branchId
+                && (!('branchIds' in incoming()) || incoming().branchIds == existing().branchIds)
+                && incoming().isActive == existing().isActive
+              )))
+            // Branch manager update: own branch only, never self, never system_admin/branch_manager
+            || (isManagement(centerId)
+              && request.auth.uid != userDocId
+              && existing().role in ['reception', 'doctor', 'specialist', 'inventory']
+              && inSameBranch(centerId, existing().branchId)
+              && branchManagerAllowedTarget(centerId, incoming())
+              && incoming().branchId == existing().branchId)
+          );
         allow delete: if false;
+      }
+
+      // 2b. Unique Username Lock Docs (immutable reservation paired atomically with /users/{uid})
+      match /usernames/{uname} {
+        allow get: if isValidId(centerId) && isValidUsername(uname) && isManagement(centerId);
+        allow list: if false;
+        allow create: if isValidId(centerId)
+          && isValidUsername(uname)
+          && isManagement(centerId)
+          && incoming().keys().hasAll(['centerId', 'branchId', 'uid', 'username', 'createdAt', 'createdBy'])
+          && incoming().keys().hasOnly(['centerId', 'branchId', 'uid', 'username', 'createdAt', 'createdBy'])
+          && incoming().centerId == centerId
+          && isValidId(incoming().branchId)
+          && isValidId(incoming().uid)
+          && incoming().username == uname
+          && incoming().createdAt == request.time
+          && incoming().createdBy == request.auth.uid
+          && !exists(/databases/$(database)/documents/centers/$(centerId)/usernames/$(uname))
+          && existsAfter(/databases/$(database)/documents/centers/$(centerId)/users/$(incoming().uid))
+          && getAfter(/databases/$(database)/documents/centers/$(centerId)/users/$(incoming().uid)).data.username == uname
+          && getAfter(/databases/$(database)/documents/centers/$(centerId)/users/$(incoming().uid)).data.branchId == incoming().branchId
+          && (
+            isSystemAdmin(centerId)
+            || branchManagerAllowedTarget(centerId, getAfter(/databases/$(database)/documents/centers/$(centerId)/users/$(incoming().uid)).data)
+          );
+        allow update, delete: if false;
       }
 
       // 3. Patients (no hard delete; soft merge only; branch-locked updates for non-admins)
@@ -990,6 +1099,62 @@ service cloud.firestore {
       }
 
       // 11. Management-Only Financial Collections (expenses, commissions, refunds, cashClosings, coupons)
+      // Shared financial path helpers (hoisted across Section 11 & 12)
+      function invoicePath(cId, invId) {
+        return /databases/$(database)/documents/centers/$(cId)/invoices/$(invId);
+      }
+
+      function paymentPath(cId, payId) {
+        return /databases/$(database)/documents/centers/$(cId)/payments/$(payId);
+      }
+
+      function refundPath(cId, refId) {
+        return /databases/$(database)/documents/centers/$(cId)/refunds/$(refId);
+      }
+
+      function expensePath(cId, expId) {
+        return /databases/$(database)/documents/centers/$(cId)/expenses/$(expId);
+      }
+
+      function couponPath(cId, cpnId) {
+        return /databases/$(database)/documents/centers/$(cId)/coupons/$(cpnId);
+      }
+
+      function installmentPath(cId, instId) {
+        return /databases/$(database)/documents/centers/$(cId)/installments/$(instId);
+      }
+
+      function drawerPath(cId, drwId) {
+        return /databases/$(database)/documents/centers/$(cId)/cashDrawers/$(drwId);
+      }
+
+      function expectedCouponDiscount(cpn, subtotal) {
+        return cpn.type == 'fixed'
+          ? (cpn.value >= subtotal ? subtotal : math.round(cpn.value))
+          : math.round((subtotal * (cpn.value > 100 ? 100 : cpn.value)) / 100.0);
+      }
+
+      function isValidCouponDiscount(cId, data) {
+        let cpnId = data.get('couponId', '');
+        let cPath = couponPath(cId, cpnId);
+        let cpn = get(cPath).data;
+        let cpnAfter = getAfter(cPath).data;
+        return cpnId is string
+          && isValidId(cpnId)
+          && data.get('couponCode', '') is string
+          && data.get('couponCode', '').size() >= 3
+          && exists(cPath)
+          && cpn.isActive == true
+          && cpn.code == data.couponCode
+          && (cpn.branchId == 'all' || cpn.branchId == data.branchId)
+          && (!('expiryDate' in cpn) || cpn.expiryDate == '' || cpn.expiryDate >= requestDateYmd())
+          && data.subtotalPiasters >= cpn.minInvoicePiasters
+          && (cpn.maxUses == 0 || cpn.usedCount < cpn.maxUses)
+          && data.discountPiasters == expectedCouponDiscount(cpn, data.subtotalPiasters)
+          && cpnAfter.usedCount == cpn.usedCount + 1
+          && cpnAfter.updatedAt == request.time;
+      }
+
       match /expenses/{expId} {
         allow get: if isValidId(centerId) && isValidId(expId)
           && isManagement(centerId) && inSameBranch(centerId, existing().branchId);
@@ -999,12 +1164,28 @@ service cloud.firestore {
           && isManagement(centerId) && isValidBaseRecord(incoming(), centerId)
           && inSameBranch(centerId, incoming().branchId)
           && incoming().amountPiasters is int && incoming().amountPiasters > 0
-          && incoming().paymentSource in ['cash_drawer', 'bank', 'other'];
+          && incoming().paymentSource in ['cash_drawer', 'bank', 'other']
+          && (
+            incoming().paymentSource != 'cash_drawer'
+            || (
+              incoming().get('cashDrawerId', '') is string
+              && isValidId(incoming().get('cashDrawerId', ''))
+              && exists(drawerPath(centerId, incoming().cashDrawerId))
+              && get(drawerPath(centerId, incoming().cashDrawerId)).data.branchId == incoming().branchId
+              && get(drawerPath(centerId, incoming().cashDrawerId)).data.status == 'open'
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementId == expId
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementType == 'expense'
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.cashExpensesPiasters == get(drawerPath(centerId, incoming().cashDrawerId)).data.cashExpensesPiasters + incoming().amountPiasters
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.updatedAt == request.time
+            )
+          );
         allow update: if isValidId(centerId) && isValidId(expId)
           && isManagement(centerId) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
           && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
           && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
-          && incoming().amountPiasters is int && incoming().amountPiasters > 0;
+          && incoming().amountPiasters == existing().amountPiasters
+          && incoming().paymentSource == existing().paymentSource
+          && incoming().get('cashDrawerId', '') == existing().get('cashDrawerId', '');
         allow delete: if false;
       }
 
@@ -1023,6 +1204,8 @@ service cloud.firestore {
           && (
             isManagement(centerId)
             || (hasRole(centerId, ['reception', 'doctor'])
+                && existing().isActive == true
+                && (existing().maxUses == 0 || existing().usedCount < existing().maxUses)
                 && incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
                 && incoming().usedCount == existing().usedCount + 1)
           );
@@ -1030,7 +1213,7 @@ service cloud.firestore {
       }
 
       match /refunds/{refundId} {
-        // Strictly management-only; append-only (no update/delete); positive refund amount required.
+        // Strictly management-only; append-only; CANNOT exceed paid - refunded; atomically linked to invoice (+ cash drawer if cash).
         allow get: if isValidId(centerId) && isValidId(refundId)
           && isManagement(centerId) && inSameBranch(centerId, existing().branchId);
         allow list: if isValidId(centerId)
@@ -1040,7 +1223,36 @@ service cloud.firestore {
           && inSameBranch(centerId, incoming().branchId)
           && incoming().invoiceId is string && isValidId(incoming().invoiceId)
           && incoming().amountPiasters is int && incoming().amountPiasters > 0
-          && incoming().method in ['cash', 'visa'];
+          && incoming().method in ['cash', 'visa']
+          && exists(invoicePath(centerId, incoming().invoiceId))
+          && get(invoicePath(centerId, incoming().invoiceId)).data.branchId == incoming().branchId
+          && get(invoicePath(centerId, incoming().invoiceId)).data.status != 'cancelled'
+          && incoming().amountPiasters <= (
+            get(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters
+            - get(invoicePath(centerId, incoming().invoiceId)).data.refundedPiasters
+          )
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.lastRefundId == refundId
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.refundedPiasters == (
+            get(invoicePath(centerId, incoming().invoiceId)).data.refundedPiasters + incoming().amountPiasters
+          )
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.refundedPiasters <= getAfter(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.updatedAt == request.time
+          && (
+            !('cashDrawerId' in incoming())
+            || incoming().cashDrawerId == ''
+            || (
+              incoming().method == 'cash'
+              && incoming().cashDrawerId is string
+              && isValidId(incoming().cashDrawerId)
+              && exists(drawerPath(centerId, incoming().cashDrawerId))
+              && get(drawerPath(centerId, incoming().cashDrawerId)).data.branchId == incoming().branchId
+              && get(drawerPath(centerId, incoming().cashDrawerId)).data.status == 'open'
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementId == refundId
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementType == 'refund'
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.cashRefundsPiasters == get(drawerPath(centerId, incoming().cashDrawerId)).data.cashRefundsPiasters + incoming().amountPiasters
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.updatedAt == request.time
+            )
+          );
         allow update, delete: if false;
       }
 
@@ -1077,14 +1289,6 @@ service cloud.firestore {
       }
 
       // 12. Reception + Management Financial Collections (invoices, installments, payments, cashDrawers — no hard delete)
-      function invoicePath(cId, invId) {
-        return /databases/$(database)/documents/centers/$(cId)/invoices/$(invId);
-      }
-
-      function paymentPath(cId, payId) {
-        return /databases/$(database)/documents/centers/$(cId)/payments/$(payId);
-      }
-
       function isValidInvoicePaymentLink(cId, invId, afterData, beforeData) {
         let delta = afterData.paidPiasters - beforeData.paidPiasters;
         let payId = afterData.lastPaymentId;
@@ -1103,6 +1307,112 @@ service cloud.firestore {
           && pay.amountPiasters == delta
           && pay.createdAt == request.time
           && pay.createdBy == request.auth.uid;
+      }
+
+      function isValidInvoiceRefundLink(cId, invId, afterData, beforeData) {
+        let delta = afterData.refundedPiasters - beforeData.refundedPiasters;
+        let refId = afterData.lastRefundId;
+        let rPath = refundPath(cId, refId);
+        let ref = getAfter(rPath).data;
+        return delta > 0
+          && afterData.refundedPiasters <= afterData.paidPiasters
+          && refId is string
+          && isValidId(refId)
+          && (!('lastRefundId' in beforeData) || refId != beforeData.lastRefundId)
+          && !exists(rPath)
+          && existsAfter(rPath)
+          && ref.centerId == cId
+          && ref.branchId == beforeData.branchId
+          && ref.invoiceId == invId
+          && ref.patientId == beforeData.patientId
+          && ref.amountPiasters == delta
+          && ref.createdAt == request.time
+          && ref.createdBy == request.auth.uid;
+      }
+
+      function isValidInstallmentPaymentLink(cId, instId, afterData, beforeData) {
+        let delta = afterData.paidPiasters - beforeData.paidPiasters;
+        let payId = afterData.lastPaymentId;
+        let pPath = paymentPath(cId, payId);
+        let pay = getAfter(pPath).data;
+        return delta > 0
+          && payId is string
+          && isValidId(payId)
+          && (!('lastPaymentId' in beforeData) || payId != beforeData.lastPaymentId)
+          && !exists(pPath)
+          && existsAfter(pPath)
+          && pay.centerId == cId
+          && pay.branchId == beforeData.branchId
+          && pay.invoiceId == beforeData.invoiceId
+          && pay.get('installmentId', '') == instId
+          && pay.amountPiasters == delta
+          && pay.createdAt == request.time
+          && pay.createdBy == request.auth.uid;
+      }
+
+      function isValidDrawerPaymentLink(cId, drwId, afterData, beforeData) {
+        let payId = afterData.lastMovementId;
+        let pPath = paymentPath(cId, payId);
+        let pay = getAfter(pPath).data;
+        let cashDelta = afterData.cashPaymentsPiasters - beforeData.cashPaymentsPiasters;
+        let visaDelta = afterData.visaTotalPiasters - beforeData.visaTotalPiasters;
+        return afterData.lastMovementType == 'payment'
+          && payId is string
+          && isValidId(payId)
+          && (!('lastMovementId' in beforeData) || payId != beforeData.lastMovementId)
+          && !exists(pPath)
+          && existsAfter(pPath)
+          && pay.centerId == cId
+          && pay.branchId == beforeData.branchId
+          && pay.get('cashDrawerId', '') == drwId
+          && pay.createdAt == request.time
+          && pay.createdBy == request.auth.uid
+          && (
+            (pay.method == 'cash' && cashDelta == pay.amountPiasters && visaDelta == 0)
+            || (pay.method == 'visa' && visaDelta == pay.amountPiasters && cashDelta == 0)
+          );
+      }
+
+      function isValidDrawerRefundLink(cId, drwId, afterData, beforeData) {
+        let refId = afterData.lastMovementId;
+        let rPath = refundPath(cId, refId);
+        let ref = getAfter(rPath).data;
+        let delta = afterData.cashRefundsPiasters - beforeData.cashRefundsPiasters;
+        return afterData.lastMovementType == 'refund'
+          && delta > 0
+          && refId is string
+          && isValidId(refId)
+          && (!('lastMovementId' in beforeData) || refId != beforeData.lastMovementId)
+          && !exists(rPath)
+          && existsAfter(rPath)
+          && ref.centerId == cId
+          && ref.branchId == beforeData.branchId
+          && ref.method == 'cash'
+          && ref.get('cashDrawerId', '') == drwId
+          && ref.amountPiasters == delta
+          && ref.createdAt == request.time
+          && ref.createdBy == request.auth.uid;
+      }
+
+      function isValidDrawerExpenseLink(cId, drwId, afterData, beforeData) {
+        let expId = afterData.lastMovementId;
+        let ePath = expensePath(cId, expId);
+        let exp = getAfter(ePath).data;
+        let delta = afterData.cashExpensesPiasters - beforeData.cashExpensesPiasters;
+        return afterData.lastMovementType == 'expense'
+          && delta > 0
+          && expId is string
+          && isValidId(expId)
+          && (!('lastMovementId' in beforeData) || expId != beforeData.lastMovementId)
+          && !exists(ePath)
+          && existsAfter(ePath)
+          && exp.centerId == cId
+          && exp.branchId == beforeData.branchId
+          && exp.paymentSource == 'cash_drawer'
+          && exp.get('cashDrawerId', '') == drwId
+          && exp.amountPiasters == delta
+          && exp.createdAt == request.time
+          && exp.createdBy == request.auth.uid;
       }
 
       function isValidInvoiceDiscountTransition(afterData, beforeData) {
@@ -1132,6 +1442,7 @@ service cloud.firestore {
           && incoming().paidPiasters == 0
           && incoming().refundedPiasters == 0
           && !('lastPaymentId' in incoming())
+          && !('lastRefundId' in incoming())
           && incoming().remainingPiasters == incoming().totalPiasters
           && incoming().status == (incoming().totalPiasters == 0 ? 'paid' : 'unpaid')
           && incoming().discountStatus in ['none', 'pending', 'approved']
@@ -1144,8 +1455,7 @@ service cloud.firestore {
               && incoming().totalPiasters == incoming().subtotalPiasters)
             || (incoming().discountStatus == 'approved'
               && incoming().totalPiasters == incoming().subtotalPiasters - incoming().discountPiasters
-              && (isManagement(centerId)
-                  || (incoming().get('couponCode', '') is string && incoming().get('couponCode', '').size() > 0)))
+              && (isManagement(centerId) || isValidCouponDiscount(centerId, incoming())))
           );
         allow update: if isValidId(centerId) && isValidId(invoiceId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
@@ -1174,16 +1484,25 @@ service cloud.firestore {
               && isValidInvoicePaymentLink(centerId, invoiceId, incoming(), existing()))
           )
           && (
+            (incoming().refundedPiasters == existing().refundedPiasters
+              && incoming().get('lastRefundId', '') == existing().get('lastRefundId', ''))
+            || (incoming().refundedPiasters > existing().refundedPiasters
+              && isManagement(centerId)
+              && existing().status != 'cancelled'
+              && isValidInvoiceRefundLink(centerId, invoiceId, incoming(), existing()))
+          )
+          && (
             (isManagement(centerId)
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'paidPiasters', 'remainingPiasters', 'status', 'lastPaymentId',
-                'refundedPiasters', 'discountStatus', 'discountApprovedBy',
+                'refundedPiasters', 'lastRefundId', 'discountStatus', 'discountApprovedBy',
                 'totalPiasters', 'notes', 'updatedAt'
               ])
               && (
                 (incoming().totalPiasters == existing().totalPiasters
                   && incoming().discountStatus == existing().discountStatus)
                 || (incoming().paidPiasters == existing().paidPiasters
+                  && incoming().refundedPiasters == existing().refundedPiasters
                   && isValidInvoiceDiscountTransition(incoming(), existing()))
               ))
             || (!isManagement(centerId)
@@ -1196,7 +1515,7 @@ service cloud.firestore {
       }
 
       match /payments/{paymentId} {
-        // Append-only payment ledger — NO updates or deletes allowed; MUST atomically pair with invoice update.
+        // Append-only payment ledger — MUST atomically pair with invoice (+ optional drawer & installment).
         allow get: if isValidId(centerId) && isValidId(paymentId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, existing().branchId);
         allow list: if isValidId(centerId)
@@ -1217,7 +1536,36 @@ service cloud.firestore {
           && getAfter(invoicePath(centerId, incoming().invoiceId)).data.totalPiasters == get(invoicePath(centerId, incoming().invoiceId)).data.totalPiasters
           && getAfter(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters == get(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters + incoming().amountPiasters
           && getAfter(invoicePath(centerId, incoming().invoiceId)).data.remainingPiasters == getAfter(invoicePath(centerId, incoming().invoiceId)).data.totalPiasters - getAfter(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters
-          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.updatedAt == request.time;
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.updatedAt == request.time
+          && (
+            !('cashDrawerId' in incoming())
+            || incoming().cashDrawerId == ''
+            || (
+              incoming().cashDrawerId is string
+              && isValidId(incoming().cashDrawerId)
+              && exists(drawerPath(centerId, incoming().cashDrawerId))
+              && get(drawerPath(centerId, incoming().cashDrawerId)).data.branchId == incoming().branchId
+              && get(drawerPath(centerId, incoming().cashDrawerId)).data.status == 'open'
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementId == paymentId
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementType == 'payment'
+              && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.updatedAt == request.time
+            )
+          )
+          && (
+            !('installmentId' in incoming())
+            || incoming().installmentId == ''
+            || (
+              incoming().installmentId is string
+              && isValidId(incoming().installmentId)
+              && exists(installmentPath(centerId, incoming().installmentId))
+              && get(installmentPath(centerId, incoming().installmentId)).data.invoiceId == incoming().invoiceId
+              && get(installmentPath(centerId, incoming().installmentId)).data.branchId == incoming().branchId
+              && getAfter(installmentPath(centerId, incoming().installmentId)).data.lastPaymentId == paymentId
+              && getAfter(installmentPath(centerId, incoming().installmentId)).data.paidPiasters == get(installmentPath(centerId, incoming().installmentId)).data.paidPiasters + incoming().amountPiasters
+              && getAfter(installmentPath(centerId, incoming().installmentId)).data.paidPiasters <= get(installmentPath(centerId, incoming().installmentId)).data.amountPiasters
+              && getAfter(installmentPath(centerId, incoming().installmentId)).data.updatedAt == request.time
+            )
+          );
         allow update, delete: if false;
       }
 
@@ -1230,15 +1578,39 @@ service cloud.firestore {
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
           && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
           && incoming().invoiceId is string && isValidId(incoming().invoiceId)
+          && existsAfter(invoicePath(centerId, incoming().invoiceId))
+          && getAfter(invoicePath(centerId, incoming().invoiceId)).data.branchId == incoming().branchId
           && incoming().amountPiasters is int && incoming().amountPiasters > 0
-          && incoming().status in ['pending', 'partial', 'paid', 'overdue', 'cancelled'];
+          && incoming().paidPiasters == 0
+          && !('lastPaymentId' in incoming())
+          && incoming().status in ['pending', 'overdue', 'cancelled'];
         allow update: if isValidId(centerId) && isValidId(instId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
           && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
           && incoming().centerId == centerId && incoming().invoiceId == existing().invoiceId
+          && incoming().amountPiasters == existing().amountPiasters
           && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy
           && incoming().updatedAt == request.time
-          && incoming().paidPiasters is int && incoming().paidPiasters >= 0;
+          && incoming().paidPiasters is int
+          && incoming().paidPiasters >= existing().paidPiasters
+          && incoming().paidPiasters <= existing().amountPiasters
+          && incoming().status in ['pending', 'partial', 'paid', 'overdue', 'cancelled']
+          && (
+            // Mode A: Paid amount increases ONLY with a brand-new matching payment document
+            (incoming().paidPiasters > existing().paidPiasters
+              && existing().status != 'cancelled'
+              && incoming().status == (incoming().paidPiasters >= existing().amountPiasters ? 'paid' : 'partial')
+              && incoming().diff(existing()).affectedKeys().hasOnly(['paidPiasters', 'status', 'paidDate', 'lastPaymentId', 'updatedAt'])
+              && isValidInstallmentPaymentLink(centerId, instId, incoming(), existing()))
+            // Mode B: Metadata/status update with ZERO balance change
+            || (incoming().paidPiasters == existing().paidPiasters
+              && incoming().get('lastPaymentId', '') == existing().get('lastPaymentId', '')
+              && !(incoming().status in ['paid', 'partial'])
+              && (
+                (isManagement(centerId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'dueDate', 'updatedAt']))
+                || (!isManagement(centerId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+              ))
+          );
         allow delete: if false;
       }
 
@@ -1251,6 +1623,12 @@ service cloud.firestore {
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
           && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
           && incoming().openingCashPiasters is int && incoming().openingCashPiasters >= 0
+          && incoming().cashPaymentsPiasters == 0
+          && incoming().visaTotalPiasters == 0
+          && incoming().cashRefundsPiasters == 0
+          && incoming().cashExpensesPiasters == 0
+          && incoming().expectedCashPiasters == incoming().openingCashPiasters
+          && !('lastMovementId' in incoming())
           && incoming().status == 'open';
         allow update: if isValidId(centerId) && isValidId(drawerId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
@@ -1258,7 +1636,63 @@ service cloud.firestore {
           && incoming().centerId == centerId && incoming().createdAt == existing().createdAt
           && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time
           && existing().status != 'closed'
-          && incoming().status in ['open', 'handed_over', 'closed'];
+          && incoming().status in ['open', 'handed_over', 'closed']
+          && incoming().openingCashPiasters == existing().openingCashPiasters
+          && incoming().expectedCashPiasters == (
+            existing().openingCashPiasters
+            + incoming().cashPaymentsPiasters
+            - incoming().cashRefundsPiasters
+            - incoming().cashExpensesPiasters
+          )
+          && (
+            // Mode A: Payment movement (cash or visa) matched to new payment doc
+            (existing().status == 'open'
+              && incoming().status == 'open'
+              && incoming().cashRefundsPiasters == existing().cashRefundsPiasters
+              && incoming().cashExpensesPiasters == existing().cashExpensesPiasters
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'cashPaymentsPiasters', 'visaTotalPiasters', 'expectedCashPiasters',
+                'lastMovementId', 'lastMovementType', 'updatedAt'
+              ])
+              && isValidDrawerPaymentLink(centerId, drawerId, incoming(), existing()))
+            // Mode B: Cash refund movement matched to new refund doc (management only)
+            || (isManagement(centerId)
+              && existing().status == 'open'
+              && incoming().status == 'open'
+              && incoming().cashPaymentsPiasters == existing().cashPaymentsPiasters
+              && incoming().visaTotalPiasters == existing().visaTotalPiasters
+              && incoming().cashExpensesPiasters == existing().cashExpensesPiasters
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'cashRefundsPiasters', 'expectedCashPiasters',
+                'lastMovementId', 'lastMovementType', 'updatedAt'
+              ])
+              && isValidDrawerRefundLink(centerId, drawerId, incoming(), existing()))
+            // Mode C: Cash expense movement matched to new expense doc (management only)
+            || (isManagement(centerId)
+              && existing().status == 'open'
+              && incoming().status == 'open'
+              && incoming().cashPaymentsPiasters == existing().cashPaymentsPiasters
+              && incoming().visaTotalPiasters == existing().visaTotalPiasters
+              && incoming().cashRefundsPiasters == existing().cashRefundsPiasters
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'cashExpensesPiasters', 'expectedCashPiasters',
+                'lastMovementId', 'lastMovementType', 'updatedAt'
+              ])
+              && isValidDrawerExpenseLink(centerId, drawerId, incoming(), existing()))
+            // Mode D: Handover / Close — ZERO change to numeric totals allowed
+            || (incoming().cashPaymentsPiasters == existing().cashPaymentsPiasters
+              && incoming().visaTotalPiasters == existing().visaTotalPiasters
+              && incoming().cashRefundsPiasters == existing().cashRefundsPiasters
+              && incoming().cashExpensesPiasters == existing().cashExpensesPiasters
+              && incoming().expectedCashPiasters == existing().expectedCashPiasters
+              && incoming().get('lastMovementId', '') == existing().get('lastMovementId', '')
+              && incoming().get('lastMovementType', '') == existing().get('lastMovementType', '')
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'handedOverToName', 'handoverAmountPiasters', 'handoverNotes',
+                'handedOverAt', 'countedCashPiasters', 'variancePiasters', 'closedAt',
+                'notes', 'updatedAt'
+              ]))
+          );
         allow delete: if false;
       }
 
@@ -1466,19 +1900,46 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // 13b. Services Catalog & Prices (READ for all active staff; CREATE/UPDATE strictly MANAGEMENT ONLY; no hard delete)
+      function isValidService(data) {
+        return data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+          && data.category in ['nutrition', 'physio', 'devices']
+          && data.durationMin is int && data.durationMin >= 10 && data.durationMin <= 240
+          && data.pricePiasters is int && data.pricePiasters >= 0 && data.pricePiasters <= 100000000
+          && isValidOptionalString(data, 'description', 400)
+          && data.isActive is bool;
+      }
+
+      match /services/{serviceId} {
+        allow get: if isValidId(centerId) && isValidId(serviceId) && isActiveStaff(centerId);
+        allow list: if isValidId(centerId) && isActiveStaff(centerId);
+        allow create: if isValidId(centerId) && isValidId(serviceId)
+          && isManagement(centerId)
+          && isValidBaseRecord(incoming(), centerId)
+          && isValidService(incoming());
+        allow update: if isValidId(centerId) && isValidId(serviceId)
+          && isManagement(centerId)
+          && isValidService(incoming())
+          && incoming().centerId == centerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+
       // 14. Operational & Catalog Collections (HR, scheduling catalog, messaging, privacyRequests, ratings, notifications)
       match /{opsCol}/{docId} {
         allow get: if isValidId(centerId) && isValidId(docId)
-          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'services', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
-          && isActiveStaff(centerId) && (opsCol in ['services', 'rooms', 'messageTemplates'] || inSameBranch(centerId, existing().branchId));
+          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
+          && isActiveStaff(centerId) && (opsCol in ['rooms', 'messageTemplates'] || inSameBranch(centerId, existing().branchId));
         allow list: if isValidId(centerId)
-          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'services', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
-          && isActiveStaff(centerId) && (opsCol in ['services', 'rooms', 'messageTemplates'] || inSameBranch(centerId, resource.data.branchId));
+          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
+          && isActiveStaff(centerId) && (opsCol in ['rooms', 'messageTemplates'] || inSameBranch(centerId, resource.data.branchId));
         allow create: if isValidId(centerId) && isValidId(docId)
-          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'services', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
+          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist']) && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId);
         allow update: if isValidId(centerId) && isValidId(docId)
-          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'services', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
+          && opsCol in ['shifts', 'attendance', 'leaves', 'privacyRequests', 'rooms', 'messageTemplates', 'messageLog', 'ratings', 'notifications']
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId) && preservesBranchOrAdmin(centerId)
           && incoming().centerId == centerId && incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy && incoming().updatedAt == request.time;
         allow delete: if false;

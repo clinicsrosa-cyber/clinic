@@ -51,6 +51,7 @@ export interface StaffUser {
   branchId: string;
   branchIds: string[];
   uid?: string;
+  username?: string;
   fullName: string;
   email: string;
   phone: string;
@@ -58,6 +59,8 @@ export interface StaffUser {
   specialty: string;
   licenseNo: string;
   twoFactorEnabled: boolean;
+  mustChangePassword?: boolean;
+  passwordChangedAt?: string;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -328,11 +331,13 @@ export interface AuthSession {
   uid: string;
   fullName: string;
   email: string;
+  username?: string;
   role: Role;
   branchId: string;
   branchIds: string[];
   centerId: string;
   environment: EnvironmentMode;
+  mustChangePassword?: boolean;
   twoFactorVerified: boolean;
   twoFactorRequired: boolean;
   twoFactorToken?: string;
@@ -703,6 +708,7 @@ export interface Invoice {
   discountValue: number;
   discountPiasters: number;
   discountReason: string;
+  couponId?: string;
   couponCode: string;
   discountStatus: DiscountApprovalStatus;
   discountApprovedBy?: string;
@@ -711,6 +717,7 @@ export interface Invoice {
   refundedPiasters: number;
   remainingPiasters: number;
   lastPaymentId?: string;
+  lastRefundId?: string;
   status: InvoiceStatus;
   notes: string;
   createdByName: string;
@@ -754,6 +761,7 @@ export interface InstallmentRecord {
   dueDate: string; // YYYY-MM-DD
   amountPiasters: number;
   paidPiasters: number;
+  lastPaymentId?: string;
   status: 'pending' | 'partial' | 'paid' | 'overdue' | 'cancelled';
   paidDate?: string;
   notes: string;
@@ -842,6 +850,8 @@ export interface CashDrawer {
   cashPaymentsPiasters: number;
   cashRefundsPiasters: number;
   cashExpensesPiasters: number;
+  lastMovementId?: string;
+  lastMovementType?: 'payment' | 'refund' | 'expense';
   status: 'open' | 'handed_over' | 'closed';
   handedOverToName?: string;
   handoverAmountPiasters?: number;

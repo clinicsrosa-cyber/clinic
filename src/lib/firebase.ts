@@ -1,5 +1,11 @@
-import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { deleteApp, initializeApp, getApps } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  deleteUser,
+  getAuth,
+  GoogleAuthProvider,
+  signOut as fbSignOut,
+} from 'firebase/auth';
 import {
   doc,
   getDocFromServer,
@@ -29,6 +35,53 @@ export const db = createFirestoreDb();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+/**
+ * Creates a Firebase Auth email/password account using a throwaway secondary Firebase App
+ * so the currently signed-in manager session on the primary app is never disturbed.
+ */
+export async function createSecondaryStaffAuthUser(
+  email: string,
+  tempPassword: string
+): Promise<{
+  uid: string;
+  rollback: () => Promise<void>;
+  dispose: () => Promise<void>;
+}> {
+  const appName = `rosa-staff-creator-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const secondaryApp = initializeApp(firebaseConfig, appName);
+  const secondaryAuth = getAuth(secondaryApp);
+  let disposed = false;
+
+  const dispose = async () => {
+    if (disposed) return;
+    disposed = true;
+    try {
+      await fbSignOut(secondaryAuth).catch(() => undefined);
+    } finally {
+      await deleteApp(secondaryApp).catch(() => undefined);
+    }
+  };
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, email, tempPassword);
+    const rollback = async () => {
+      try {
+        await deleteUser(cred.user).catch(() => undefined);
+      } finally {
+        await dispose();
+      }
+    };
+    return {
+      uid: cred.user.uid,
+      rollback,
+      dispose,
+    };
+  } catch (err) {
+    await dispose();
+    throw err;
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',

@@ -158,15 +158,19 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+const STAFF_USERNAME_EMAIL_REGEX = /^[a-z0-9_-]{3,32}@rosa\.invalid$/;
+
 // Verify Firebase ID token & read authoritative role ONLY from custom claims (no hardcoded emails)
 app.post('/api/auth/session', async (req, res) => {
   const verified = await verifyFirebaseBearer(req.headers.authorization);
-  if (!verified || !verified.emailVerified) {
+  const isStaffUsernameEmail = verified ? STAFF_USERNAME_EMAIL_REGEX.test(verified.email) : false;
+  if (!verified || (!verified.emailVerified && !isStaffUsernameEmail)) {
     res.status(401).json({ error: 'تعذر التحقق من الهوية أو البريد الإلكتروني غير موثق.' });
     return;
   }
 
-  const hasSystemAdminClaim = verified.hasSystemAdminClaim;
+  // Never trust system_admin claims on unverified synthetic @rosa.invalid staff accounts
+  const hasSystemAdminClaim = verified.emailVerified && verified.hasSystemAdminClaim;
   const role: string = hasSystemAdminClaim ? 'system_admin' : 'pending_staff_lookup';
   const twoFactorHeader = typeof req.headers['x-itqan-2fa'] === 'string' ? req.headers['x-itqan-2fa'] : '';
   const enrollment = securityStore.getEnrollment(verified.uid, 'production');
@@ -179,6 +183,7 @@ app.post('/api/auth/session', async (req, res) => {
     uid: verified.uid,
     email: verified.email,
     role,
+    isStaffUsernameAuth: isStaffUsernameEmail && !verified.emailVerified,
     hasSystemAdminClaim,
     twoFactorMethod: 'totp',
     twoFactorEnrolled: Boolean(enrollment?.enabled),

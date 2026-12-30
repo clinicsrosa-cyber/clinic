@@ -1,6 +1,7 @@
 import { ItqanProvider, useItqan } from './context/ItqanContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
+import { ForcePasswordChangeView } from './components/ForcePasswordChangeView';
 import { AppShell } from './components/AppShell';
 
 function AppRouter() {
@@ -16,6 +17,10 @@ function AppRouter() {
 
   if (!session) {
     return <LoginView />;
+  }
+
+  if (session.mustChangePassword) {
+    return <ForcePasswordChangeView />;
   }
 
   return <AppShell />;

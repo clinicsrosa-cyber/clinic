@@ -1771,7 +1771,7 @@ try {
     await assertFails(getDoc(doc(invDb, `centers/${CENTER_A}/payments/pay-1`)));
   });
 
-  await check('Phase 2C installments: same-branch reception CRUD (no delete); negative/zero amount & inventory denied', async () => {
+  await check('Phase 2C installments: paidPiasters requires atomic matching payment doc; standalone balance edit & zero amount & delete denied', async () => {
     await assertSucceeds(setDoc(doc(recDb, `centers/${CENTER_A}/installments/inst-1`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
@@ -1786,9 +1786,20 @@ try {
       updatedAt: serverTimestamp(),
       createdBy: 'uid-rec-maadi',
     }));
-    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/installments/inst-1`), {
+    // Exploit: raising paidPiasters without matching payment document is DENIED
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/installments/inst-1`), {
       paidPiasters: 35000,
       status: 'paid',
+      updatedAt: serverTimestamp(),
+    }));
+    // Exploit: marking status paid/partial without payment is DENIED
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/installments/inst-1`), {
+      status: 'paid',
+      updatedAt: serverTimestamp(),
+    }));
+    // Valid metadata update (no balance change)
+    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/installments/inst-1`), {
+      notes: 'مؤجل أسبوع',
       updatedAt: serverTimestamp(),
     }));
     await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/installments/inst-bad`), {
@@ -1808,15 +1819,17 @@ try {
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/installments/inst-1`)));
   });
 
-  await check('Phase 2C coupons: management creates; reception reads & increments usedCount by EXACTLY +1 only; value edit & +2 jump & delete denied', async () => {
+  await check('Phase 2C coupons & invoice discount: real coupon doc required for non-management approved discount; fake coupon & +2 jump denied', async () => {
     await assertSucceeds(setDoc(doc(bmDb, `centers/${CENTER_A}/coupons/cpn-1`), {
       centerId: CENTER_A,
       branchId: 'all',
       code: 'WELCOME10',
-      discountType: 'percent',
+      type: 'percent',
       value: 10,
+      minInvoicePiasters: 10000,
       maxUses: 50,
       usedCount: 0,
+      expiryDate: '2030-01-01',
       isActive: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1826,7 +1839,7 @@ try {
       centerId: CENTER_A,
       branchId: 'all',
       code: 'FREE99',
-      discountType: 'percent',
+      type: 'percent',
       value: 99,
       usedCount: 0,
       isActive: true,
@@ -1834,12 +1847,51 @@ try {
       updatedAt: serverTimestamp(),
       createdBy: 'uid-rec-maadi',
     }));
-    await assertSucceeds(getDoc(doc(recDb, `centers/${CENTER_A}/coupons/cpn-1`)));
-    // +1 increment allowed for reception
-    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/coupons/cpn-1`), {
-      usedCount: 1,
+    // Exploit: fake couponCode string without existing coupon doc is DENIED
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/invoices/inv-fake-cpn`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      patientId: 'pt-maadi',
+      subtotalPiasters: 50000,
+      discountPiasters: 5000,
+      couponCode: 'FAKE10',
+      discountStatus: 'approved',
+      totalPiasters: 45000,
+      paidPiasters: 0,
+      refundedPiasters: 0,
+      remainingPiasters: 45000,
+      status: 'unpaid',
+      createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
     }));
+    // Valid: real coupon atomically incremented +1 with exact discount
+    {
+      const cpnBatch = writeBatch(recDb);
+      cpnBatch.set(doc(recDb, `centers/${CENTER_A}/invoices/inv-cpn-ok`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        subtotalPiasters: 50000,
+        discountPiasters: 5000,
+        couponId: 'cpn-1',
+        couponCode: 'WELCOME10',
+        discountStatus: 'approved',
+        totalPiasters: 45000,
+        paidPiasters: 0,
+        refundedPiasters: 0,
+        remainingPiasters: 45000,
+        status: 'unpaid',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      cpnBatch.update(doc(recDb, `centers/${CENTER_A}/coupons/cpn-1`), {
+        usedCount: 1,
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(cpnBatch.commit());
+    }
     // +2 jump blocked
     await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/coupons/cpn-1`), {
       usedCount: 3,
@@ -1854,8 +1906,32 @@ try {
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/coupons/cpn-1`)));
   });
 
-  await check('Phase 2C refunds & expenses & cashClosings: management-only; refunds & cashClosings append-only', async () => {
-    // Refunds
+  await check('Phase 2C cashDrawers & refunds & expenses: zero init, atomic movement links, refund <= paid, closed drawer immutable', async () => {
+    // Open drawer with zero totals
+    await assertSucceeds(setDoc(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      staffId: 'uid-rec-maadi',
+      shiftLabel: 'صباحية',
+      date: '2026-12-27',
+      openingCashPiasters: 50000,
+      cashPaymentsPiasters: 0,
+      visaTotalPiasters: 0,
+      cashRefundsPiasters: 0,
+      cashExpensesPiasters: 0,
+      expectedCashPiasters: 50000,
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    // Exploit: inflating drawer totals without a matching movement doc is DENIED
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
+      cashPaymentsPiasters: 25000,
+      expectedCashPiasters: 75000,
+      updatedAt: serverTimestamp(),
+    }));
+    // Exploit: reception cannot create refund
     await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/refunds/ref-rec-fail`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
@@ -1869,19 +1945,60 @@ try {
       updatedAt: serverTimestamp(),
       createdBy: 'uid-rec-maadi',
     }));
-    await assertSucceeds(setDoc(doc(bmDb, `centers/${CENTER_A}/refunds/ref-1`), {
-      centerId: CENTER_A,
-      branchId: 'br-maadi',
-      invoiceId: 'inv-rec-ok',
-      patientId: 'pt-maadi',
-      method: 'cash',
-      amountPiasters: 5000,
-      reason: 'إلغاء جلسة',
-      refundDate: '2026-12-27',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      createdBy: 'uid-bm-maadi',
-    }));
+    // Exploit: refund exceeding paid amount is DENIED even for management
+    {
+      const overRef = writeBatch(bmDb);
+      overRef.set(doc(bmDb, `centers/${CENTER_A}/refunds/ref-over`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        method: 'visa',
+        amountPiasters: 999999,
+        reason: 'تجاوز المدفوع',
+        refundDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      overRef.update(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        refundedPiasters: 999999,
+        lastRefundId: 'ref-over',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(overRef.commit());
+    }
+    // Valid: refund <= paid atomically paired with invoice & cashDrawer
+    {
+      const okRef = writeBatch(bmDb);
+      okRef.set(doc(bmDb, `centers/${CENTER_A}/refunds/ref-1`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-rec-ok',
+        patientId: 'pt-maadi',
+        cashDrawerId: 'drw-1',
+        method: 'cash',
+        amountPiasters: 5000,
+        reason: 'إلغاء جلسة',
+        refundDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      okRef.update(doc(bmDb, `centers/${CENTER_A}/invoices/inv-rec-ok`), {
+        refundedPiasters: 5000,
+        lastRefundId: 'ref-1',
+        updatedAt: serverTimestamp(),
+      });
+      okRef.update(doc(bmDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
+        cashRefundsPiasters: 5000,
+        expectedCashPiasters: 45000,
+        lastMovementId: 'ref-1',
+        lastMovementType: 'refund',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(okRef.commit());
+    }
     await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/refunds/ref-1`), {
       amountPiasters: 1000,
       updatedAt: serverTimestamp(),
@@ -1901,20 +2018,52 @@ try {
       updatedAt: serverTimestamp(),
       createdBy: 'uid-rec-maadi',
     }));
-    await assertSucceeds(setDoc(doc(bmDb, `centers/${CENTER_A}/expenses/exp-1`), {
-      centerId: CENTER_A,
-      branchId: 'br-maadi',
-      category: 'supplies',
-      title: 'مناشف ومستهلكات',
-      amountPiasters: 15000,
-      paymentSource: 'cash_drawer',
-      expenseDate: '2026-12-27',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      createdBy: 'uid-bm-maadi',
-    }));
+    // Valid cash_drawer expense linked atomically to drw-1
+    {
+      const okExp = writeBatch(bmDb);
+      okExp.set(doc(bmDb, `centers/${CENTER_A}/expenses/exp-1`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        category: 'supplies',
+        title: 'مناشف ومستهلكات',
+        amountPiasters: 15000,
+        paymentSource: 'cash_drawer',
+        cashDrawerId: 'drw-1',
+        expenseDate: '2026-12-27',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      okExp.update(doc(bmDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
+        cashExpensesPiasters: 15000,
+        expectedCashPiasters: 30000,
+        lastMovementId: 'exp-1',
+        lastMovementType: 'expense',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(okExp.commit());
+    }
     await assertFails(getDoc(doc(bmDb, `centers/${CENTER_A}/expenses/exp-nasr`)));
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/expenses/exp-1`)));
+
+    // Handover / close OK without touching numeric totals
+    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
+      status: 'handed_over',
+      handedOverToName: 'منى',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
+      status: 'closed',
+      countedCashPiasters: 30000,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
+      countedCashPiasters: 99999,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(getDoc(doc(docDb, `centers/${CENTER_A}/cashDrawers/drw-1`)));
+    await assertFails(getDoc(doc(invDb, `centers/${CENTER_A}/cashDrawers/drw-1`)));
+    await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/cashDrawers/drw-1`)));
 
     // Cash Closings (Daily Z-Report)
     await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/cashClosings/cls-rec-fail`), {
@@ -1946,40 +2095,29 @@ try {
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/cashClosings/cls-1`)));
   });
 
-  await check('Phase 2C cashDrawers: reception opens as open; handover/close ok; updating closed drawer & doctor/inv & delete denied', async () => {
-    await assertSucceeds(setDoc(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
+  await check('Services catalog & prices: management-only create/update; reception/doctor/specialist denied write; delete denied', async () => {
+    await assertSucceeds(setDoc(doc(bmDb, `centers/${CENTER_A}/services/svc-cryo`), {
       centerId: CENTER_A,
       branchId: 'br-maadi',
-      staffId: 'uid-rec-maadi',
-      shiftLabel: 'صباحية',
-      date: '2026-12-27',
-      openingCashPiasters: 50000,
-      cashPaymentsPiasters: 0,
-      cashRefundsPiasters: 0,
-      cashExpensesPiasters: 0,
-      status: 'open',
+      name: 'كرايو',
+      category: 'devices',
+      durationMin: 45,
+      pricePiasters: 65000,
+      isActive: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      createdBy: 'uid-rec-maadi',
+      createdBy: 'uid-bm-maadi',
     }));
-    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
-      status: 'handed_over',
-      handedOverToName: 'منى',
+    await assertSucceeds(getDoc(doc(recDb, `centers/${CENTER_A}/services/svc-cryo`)));
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/services/svc-cryo`), {
+      pricePiasters: 1000,
       updatedAt: serverTimestamp(),
     }));
-    await assertSucceeds(updateDoc(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
-      status: 'closed',
-      countedCashPiasters: 50000,
+    await assertFails(updateDoc(doc(docDb, `centers/${CENTER_A}/services/svc-cryo`), {
+      pricePiasters: 1000,
       updatedAt: serverTimestamp(),
     }));
-    // Closed drawer is immutable even for system_admin
-    await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/cashDrawers/drw-1`), {
-      countedCashPiasters: 99999,
-      updatedAt: serverTimestamp(),
-    }));
-    await assertFails(getDoc(doc(docDb, `centers/${CENTER_A}/cashDrawers/drw-1`)));
-    await assertFails(getDoc(doc(invDb, `centers/${CENTER_A}/cashDrawers/drw-1`)));
-    await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/cashDrawers/drw-1`)));
+    await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/services/svc-cryo`)));
   });
 
   await check('Phase 2C commissions & HR (shifts/attendance/leaves): commissions management-only with rate 0..100; HR branch-isolated; deletes denied', async () => {
@@ -2297,6 +2435,288 @@ try {
     }));
     await assertFails(getDoc(doc(recDb, `centers/${CENTER_A}/maintenance/mnt-1`)));
     await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/maintenance/mnt-1`)));
+  });
+
+  // ---- Username (@rosa.invalid) Staff Accounts, Uniqueness, First-Login Flag, Deactivation & Branch Manager Scope ----
+  await check('Username (@rosa.invalid) staff accounts: email_verified exempted ONLY for active staff docs; unverified real email & orphaned @rosa.invalid denied', async () => {
+    const rogueStaffDb = testEnv.authenticatedContext('uid-rogue-rosa', {
+      email: 'hacker@rosa.invalid',
+      email_verified: false,
+    }).firestore();
+    const unverifiedRealDb = testEnv.authenticatedContext('uid-unv-real', {
+      email: 'realuser@gmail.com',
+      email_verified: false,
+    }).firestore();
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const ts = new Date();
+      // Even if a staff doc exists for an unverified REAL email, rules MUST STILL reject it
+      await setDoc(doc(db, `centers/${CENTER_A}/users/uid-unv-real`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        branchIds: ['br-maadi'],
+        uid: 'uid-unv-real',
+        fullName: 'Unverified Real Email',
+        email: 'realuser@gmail.com',
+        role: 'reception',
+        twoFactorEnabled: false,
+        isActive: true,
+        createdAt: ts,
+        updatedAt: ts,
+        createdBy: 'uid-console-admin',
+      });
+      // Even if a /systemAdmins doc exists for an unverified @rosa.invalid account, MUST be rejected
+      await setDoc(doc(db, 'systemAdmins/uid-rogue-rosa'), {
+        role: 'system_admin',
+        isActive: true,
+      });
+    });
+
+    await assertFails(getDoc(doc(rogueStaffDb, `centers/${CENTER_A}`)));
+    await assertFails(getDoc(doc(rogueStaffDb, `centers/${CENTER_A}/patients/pt-maadi`)));
+    await assertFails(getDoc(doc(rogueStaffDb, `centers/${CENTER_A}/branches/br-maadi`)));
+    await assertFails(getDoc(doc(rogueStaffDb, 'systemAdmins/uid-rogue-rosa')));
+    await assertFails(getDoc(doc(unverifiedRealDb, `centers/${CENTER_A}/patients/pt-maadi`)));
+    await assertFails(getDoc(doc(unverifiedRealDb, `centers/${CENTER_A}/users/uid-unv-real`)));
+  });
+
+  await check('Username creation: atomic /users + /usernames batch enforced, duplicate denied, branch_manager scoped to own branch & non-admin roles', async () => {
+    const newStaffUid = 'uid-sara-rosa';
+    const bmNewStaffUid = 'uid-mona-rosa';
+
+    // Exploit: create username user WITHOUT /usernames lock doc
+    await assertFails(setDoc(doc(adminDb, `centers/${CENTER_A}/users/uid-no-lock`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      branchIds: ['br-maadi'],
+      uid: 'uid-no-lock',
+      username: 'nolock_user',
+      fullName: 'بدون حجز',
+      email: 'nolock_user@rosa.invalid',
+      role: 'reception',
+      twoFactorEnabled: false,
+      mustChangePassword: true,
+      isActive: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-console-admin',
+    }));
+
+    // Exploit: system_admin role with synthetic @rosa.invalid email MUST be denied
+    {
+      const badAdminBatch = writeBatch(adminDb);
+      badAdminBatch.set(doc(adminDb, `centers/${CENTER_A}/users/uid-bad-rosa-admin`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        branchIds: ['br-maadi'],
+        uid: 'uid-bad-rosa-admin',
+        username: 'fake_admin',
+        fullName: 'مدير وهمي',
+        email: 'fake_admin@rosa.invalid',
+        role: 'system_admin',
+        twoFactorEnabled: false,
+        mustChangePassword: true,
+        isActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-console-admin',
+      });
+      badAdminBatch.set(doc(adminDb, `centers/${CENTER_A}/usernames/fake_admin`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        uid: 'uid-bad-rosa-admin',
+        username: 'fake_admin',
+        createdAt: serverTimestamp(),
+        createdBy: 'uid-console-admin',
+      });
+      await assertFails(badAdminBatch.commit());
+    }
+
+    // Valid: system_admin creates @sara_maadi atomically with /usernames/sara_maadi
+    {
+      const okBatch = writeBatch(adminDb);
+      okBatch.set(doc(adminDb, `centers/${CENTER_A}/users/${newStaffUid}`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        branchIds: ['br-maadi'],
+        uid: newStaffUid,
+        username: 'sara_maadi',
+        fullName: 'سارة محمد',
+        email: 'sara_maadi@rosa.invalid',
+        role: 'reception',
+        twoFactorEnabled: false,
+        mustChangePassword: true,
+        isActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-console-admin',
+      });
+      okBatch.set(doc(adminDb, `centers/${CENTER_A}/usernames/sara_maadi`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        uid: newStaffUid,
+        username: 'sara_maadi',
+        createdAt: serverTimestamp(),
+        createdBy: 'uid-console-admin',
+      });
+      await assertSucceeds(okBatch.commit());
+    }
+
+    // Exploit: duplicate username reservation MUST fail
+    {
+      const dupBatch = writeBatch(adminDb);
+      dupBatch.set(doc(adminDb, `centers/${CENTER_A}/users/uid-dup-user`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        branchIds: ['br-maadi'],
+        uid: 'uid-dup-user',
+        username: 'sara_maadi',
+        fullName: 'مستخدم مكرر',
+        email: 'sara_maadi@rosa.invalid',
+        role: 'reception',
+        twoFactorEnabled: false,
+        mustChangePassword: true,
+        isActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-console-admin',
+      });
+      dupBatch.set(doc(adminDb, `centers/${CENTER_A}/usernames/sara_maadi`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        uid: 'uid-dup-user',
+        username: 'sara_maadi',
+        createdAt: serverTimestamp(),
+        createdBy: 'uid-console-admin',
+      });
+      await assertFails(dupBatch.commit());
+    }
+
+    // Exploit: branch_manager CANNOT create system_admin or branch_manager or staff in another branch
+    for (const bad of [
+      { id: 'uid-bm-sys', uname: 'bm_sys', branchId: 'br-maadi', role: 'system_admin' },
+      { id: 'uid-bm-bm', uname: 'bm_otherbm', branchId: 'br-maadi', role: 'branch_manager' },
+      { id: 'uid-bm-nasr', uname: 'bm_nasr', branchId: 'br-nasr', role: 'reception' },
+    ]) {
+      const b = writeBatch(bmDb);
+      b.set(doc(bmDb, `centers/${CENTER_A}/users/${bad.id}`), {
+        centerId: CENTER_A,
+        branchId: bad.branchId,
+        branchIds: [bad.branchId],
+        uid: bad.id,
+        username: bad.uname,
+        fullName: 'اختبار مرفوض',
+        email: `${bad.uname}@rosa.invalid`,
+        role: bad.role,
+        twoFactorEnabled: false,
+        mustChangePassword: true,
+        isActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      b.set(doc(bmDb, `centers/${CENTER_A}/usernames/${bad.uname}`), {
+        centerId: CENTER_A,
+        branchId: bad.branchId,
+        uid: bad.id,
+        username: bad.uname,
+        createdAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      await assertFails(b.commit());
+    }
+
+    // Valid: branch_manager creates reception staff inside their OWN branch
+    {
+      const bmOk = writeBatch(bmDb);
+      bmOk.set(doc(bmDb, `centers/${CENTER_A}/users/${bmNewStaffUid}`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        branchIds: ['br-maadi'],
+        uid: bmNewStaffUid,
+        username: 'mona_maadi',
+        fullName: 'منى عادل',
+        email: 'mona_maadi@rosa.invalid',
+        role: 'reception',
+        twoFactorEnabled: false,
+        mustChangePassword: true,
+        isActive: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      bmOk.set(doc(bmDb, `centers/${CENTER_A}/usernames/mona_maadi`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        uid: bmNewStaffUid,
+        username: 'mona_maadi',
+        createdAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      await assertSucceeds(bmOk.commit());
+    }
+
+    // Username lock docs cannot be listed by anyone, read by non-management, updated, or deleted
+    await assertFails(getDoc(doc(recDb, `centers/${CENTER_A}/usernames/sara_maadi`)));
+    await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/usernames/sara_maadi`), {
+      uid: 'uid-hijack',
+    }));
+    await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/usernames/sara_maadi`)));
+  });
+
+  await check('Username staff lifecycle: first-login mustChangePassword self-clear ok; self role/branch/active tampering denied; instant deactivation blocks immediately', async () => {
+    const saraDb = testEnv.authenticatedContext('uid-sara-rosa', {
+      email: 'sara_maadi@rosa.invalid',
+      email_verified: false,
+    }).firestore();
+
+    // Active @rosa.invalid staff can read own doc & branch patients
+    await assertSucceeds(getDoc(doc(saraDb, `centers/${CENTER_A}/users/uid-sara-rosa`)));
+    await assertSucceeds(getDoc(doc(saraDb, `centers/${CENTER_A}/patients/pt-maadi`)));
+
+    // Exploit: cannot read another branch's patients or modify own role/branch/isActive
+    await assertFails(getDoc(doc(saraDb, `centers/${CENTER_A}/patients/pt-nasr`)));
+    await assertFails(updateDoc(doc(saraDb, `centers/${CENTER_A}/users/uid-sara-rosa`), {
+      role: 'system_admin',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(saraDb, `centers/${CENTER_A}/users/uid-sara-rosa`), {
+      branchId: 'br-nasr',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(bmDb, `centers/${CENTER_A}/users/uid-bm-maadi`), {
+      role: 'system_admin',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(bmDb, `centers/${CENTER_A}/users/uid-bm-maadi`), {
+      branchId: 'br-nasr',
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Valid: clear mustChangePassword true -> false ONLY
+    await assertSucceeds(updateDoc(doc(saraDb, `centers/${CENTER_A}/users/uid-sara-rosa`), {
+      mustChangePassword: false,
+      passwordChangedAt: '2026-12-30T12:00:00Z',
+      updatedAt: serverTimestamp(),
+    }));
+    // Exploit: cannot flip it back or change anything else afterwards
+    await assertFails(updateDoc(doc(saraDb, `centers/${CENTER_A}/users/uid-sara-rosa`), {
+      mustChangePassword: true,
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Deactivation by branch_manager blocks @rosa.invalid staff IMMEDIATELY
+    await assertSucceeds(updateDoc(doc(bmDb, `centers/${CENTER_A}/users/uid-sara-rosa`), {
+      isActive: false,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(getDoc(doc(saraDb, `centers/${CENTER_A}/patients/pt-maadi`)));
+    await assertFails(getDoc(doc(saraDb, `centers/${CENTER_A}/branches/br-maadi`)));
+    await assertFails(updateDoc(doc(saraDb, `centers/${CENTER_A}/users/uid-sara-rosa`), {
+      isActive: true,
+      updatedAt: serverTimestamp(),
+    }));
   });
 
   console.log(`\nALL ${passed} EMULATOR RULE TESTS PASSED.`);

@@ -5,6 +5,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   type User,
 } from 'firebase/auth';
 import {
@@ -13,6 +14,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
@@ -89,12 +91,20 @@ import type {
 } from '../types/domain';
 import {
   auth,
+  createSecondaryStaffAuthUser,
   db,
   googleProvider,
   handleFirestoreError,
   OperationType,
   testFirestoreConnection,
 } from '../lib/firebase';
+import {
+  isStaffInternalEmail,
+  normalizeUsername,
+  resolveLoginIdentifier,
+  USERNAME_REGEX,
+  usernameToInternalEmail,
+} from '../lib/validation';
 import {
   CONSENT_TEMPLATES,
   createSandboxSeed,
@@ -137,7 +147,7 @@ import {
   pickFefoBatch,
 } from '../lib/inventory';
 
-const SANDBOX_STORAGE_KEY = 'itqan_sandbox_v1_state';
+const SANDBOX_STORAGE_KEY = 'rosa_sandbox_v2_state';
 
 interface AppDataState {
   branches: Branch[];
@@ -291,11 +301,28 @@ interface ItqanContextValue {
     password: string
   ) => Promise<{ ok: boolean; errorCode?: string; errorMessage?: string }>;
   requestPasswordReset: (email: string) => Promise<{ ok: boolean; message: string }>;
+  completeFirstPasswordChange: (
+    newPassword: string
+  ) => Promise<{ ok: boolean; errorCode?: string; errorMessage?: string }>;
   markTwoFactorVerified: (verifiedToken: string) => void;
   logout: () => Promise<void>;
   // Data mutations
   saveBranch: (data: Omit<Branch, 'id' | 'centerId' | 'createdAt' | 'updatedAt' | 'createdBy'>, id?: string) => Promise<void>;
   saveStaff: (data: Omit<StaffUser, 'id' | 'centerId' | 'createdAt' | 'updatedAt' | 'createdBy'>, id?: string) => Promise<void>;
+  createStaffAccount: (payload: {
+    fullName: string;
+    username: string;
+    tempPassword: string;
+    role: Role;
+    branchId: string;
+    phone: string;
+    specialty: string;
+    licenseNo: string;
+  }) => Promise<{ ok: boolean; errorMessage?: string }>;
+  toggleStaffActive: (
+    staffId: string,
+    nextActive: boolean
+  ) => Promise<{ ok: boolean; errorMessage?: string }>;
   savePatient: (data: Omit<Patient, 'id' | 'centerId' | 'fileNo' | 'status' | 'hasActiveContraindication' | 'hasSignedPrivacyConsent' | 'createdAt' | 'updatedAt' | 'createdBy'>, id?: string) => Promise<Patient>;
   mergePatients: (primaryId: string, duplicateId: string) => Promise<void>;
   updateMedicalHistory: (patientId: string, patch: Partial<Pick<MedicalProfile, 'bloodType' | 'chronicConditions' | 'surgeries' | 'allergies' | 'familyHistory' | 'lifestyleNotes' | 'chiefComplaint' | 'heightCm' | 'currentWeightKg' | 'targetWeightKg'>>) => Promise<void>;
@@ -583,7 +610,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
   const [rejectedAuthInfo, setRejectedAuthInfo] = useState<RejectedAuthInfo | null>(null);
   const inFlightHydrationRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
   const [state, setState] = useState<AppDataState>(() => loadSandboxState());
-  const [activeBranchId, setActiveBranchId] = useState<string>('br-maadi');
+  const [activeBranchId, setActiveBranchId] = useState<string>('br-agami');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const showToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
@@ -965,7 +992,12 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       const run = async () => {
         setRejectedAuthInfo(null);
 
-      if (!fbUser.emailVerified) {
+      const emailLower = (fbUser.email || '').trim().toLowerCase();
+      const isSyntheticStaffAuth = isStaffInternalEmail(emailLower);
+
+      // Exempt email_verified ONLY for internal username@rosa.invalid staff accounts.
+      // Real email / Google accounts MUST have email_verified === true.
+      if (!fbUser.emailVerified && !isSyntheticStaffAuth) {
         setRejectedAuthInfo({
           uid: fbUser.uid,
           email: fbUser.email || '',
@@ -975,7 +1007,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         });
         await signOut(auth).catch(() => undefined);
         throw new Error(
-          'البريد الإلكتروني في حساب Google غير مُوثَّق (email_verified). يرجى توثيقه والمحاولة مرة أخرى.'
+          'البريد الإلكتروني غير مُوثَّق. يرجى توثيقه والمحاولة مرة أخرى.'
         );
       }
 
@@ -1002,15 +1034,18 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       };
 
       let resolvedRole: Role = 'reception';
-      let branchId = 'br-main';
-      let branchIds: string[] = ['br-main'];
-      let fullName = fbUser.displayName || fbUser.email || 'مستخدم إتقان';
+      let branchId = 'br-agami';
+      let branchIds: string[] = ['br-agami'];
+      let fullName = fbUser.displayName || fbUser.email || 'موظف عيادات روزا';
+      let username: string | undefined = isSyntheticStaffAuth ? emailLower.split('@')[0] : undefined;
+      let mustChangePassword = false;
 
-      let isSystemAdmin = data.hasSystemAdminClaim;
+      // Synthetic @rosa.invalid accounts can NEVER hold system_admin claim or /systemAdmins doc
+      let isSystemAdmin = !isSyntheticStaffAuth && fbUser.emailVerified && data.hasSystemAdminClaim;
       let adminDocSnapshot: RejectedAuthInfo['adminDocSnapshot'] | undefined;
       let adminReadError: string | undefined;
 
-      if (!isSystemAdmin) {
+      if (!isSystemAdmin && !isSyntheticStaffAuth && fbUser.emailVerified) {
         // Free-tier alternative to custom claims: Console-only /systemAdmins/{uid} doc (zero client writes)
         try {
           const adminSnap = await getDoc(doc(db, 'systemAdmins', fbUser.uid));
@@ -1076,7 +1111,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
 
           setRejectedAuthInfo({
             uid: fbUser.uid,
-            email: fbUser.email || '',
+            email: isSyntheticStaffAuth ? username || '' : fbUser.email || '',
             displayName: fbUser.displayName || '',
             emailVerified: fbUser.emailVerified,
             reason: 'not_registered',
@@ -1084,7 +1119,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
           });
           await signOut(auth).catch(() => undefined);
           throw new Error(
-            `هذا الحساب غير مسجّل بعد في systemAdmins/${fbUser.uid} أو كموظف نشط داخل المركز. انسخ البيانات بالأسفل لإضافته من Firebase Console.`
+            'هذا الحساب غير مفعّل بعد داخل عيادات روزا. تواصل مع الإدارة لإنشاء ملف الموظف الخاص بك.'
           );
         }
 
@@ -1092,39 +1127,44 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         if (!staffDoc.isActive) {
           setRejectedAuthInfo({
             uid: fbUser.uid,
-            email: fbUser.email || '',
-            displayName: fbUser.displayName || '',
+            email: staffDoc.username || fbUser.email || '',
+            displayName: staffDoc.fullName || fbUser.displayName || '',
             emailVerified: fbUser.emailVerified,
             reason: 'inactive',
           });
           await signOut(auth).catch(() => undefined);
-          throw new Error('هذا الحساب موقوف حالياً. تواصل مع مدير النظام لإعادة التفعيل.');
+          throw new Error('تم إيقاف هذا الحساب من قِبل الإدارة.');
         }
         resolvedRole = staffDoc.role;
         branchId = staffDoc.branchId;
         branchIds = staffDoc.branchIds?.length ? staffDoc.branchIds : [staffDoc.branchId];
         fullName = staffDoc.fullName || fullName;
+        username = staffDoc.username || username;
+        mustChangePassword = staffDoc.mustChangePassword === true;
       }
 
-      // In-app TOTP is temporarily hidden because Firestore rules cannot enforce app-level TOTP on Starter Tier.
-      // Managers rely on Google Account 2FA enforced directly by Google Sign-In.
       const twoFactorRequired = false;
       setRejectedAuthInfo(null);
       setSession({
         uid: fbUser.uid,
         fullName,
         email: fbUser.email || '',
+        username,
         role: resolvedRole,
         branchId,
         branchIds,
         centerId: PROD_CENTER_ID,
         environment: 'production',
+        mustChangePassword,
         twoFactorRequired,
         twoFactorVerified: true,
         idToken,
       });
 
+      // Block loading clinic data until the employee sets their personal password on first login
+      if (!mustChangePassword) {
         await loadProductionCenter(PROD_CENTER_ID, resolvedRole, branchId, fbUser.uid);
+      }
       };
 
       const promise = run().finally(() => {
@@ -1157,6 +1197,60 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     });
     return () => unsub();
   }, [hydrateProductionSession, showToast]);
+
+  // Real-time 1-doc watch: if an admin deactivates this staff member, sign them out immediately.
+  useEffect(() => {
+    if (!session || session.environment !== 'production' || session.role === 'system_admin') {
+      return;
+    }
+    const staffRef = doc(db, `centers/${session.centerId}/users`, session.uid);
+    const unsub = onSnapshot(
+      staffRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setRejectedAuthInfo({
+            uid: session.uid,
+            email: session.username || session.email,
+            displayName: session.fullName,
+            emailVerified: true,
+            reason: 'inactive',
+          });
+          setSession(null);
+          void signOut(auth).catch(() => undefined);
+          showToast('تم إيقاف هذا الحساب من قِبل الإدارة.', 'error');
+          return;
+        }
+        const data = snap.data() as Partial<StaffUser>;
+        if (data.isActive === false) {
+          setRejectedAuthInfo({
+            uid: session.uid,
+            email: data.username || session.username || session.email,
+            displayName: data.fullName || session.fullName,
+            emailVerified: true,
+            reason: 'inactive',
+          });
+          setSession(null);
+          void signOut(auth).catch(() => undefined);
+          showToast('تم إيقاف هذا الحساب من قِبل الإدارة.', 'error');
+          return;
+        }
+        if (typeof data.mustChangePassword === 'boolean' && data.mustChangePassword !== session.mustChangePassword) {
+          setSession((prev) =>
+            prev && prev.uid === session.uid
+              ? { ...prev, mustChangePassword: data.mustChangePassword }
+              : prev
+          );
+        }
+      },
+      () => {
+        // Permission errors happen immediately upon deactivation as well — force re-auth cleanly.
+        setSession(null);
+        void signOut(auth).catch(() => undefined);
+        showToast('انتهت صلاحية الجلسة أو تم إيقاف الحساب.', 'error');
+      }
+    );
+    return () => unsub();
+  }, [session?.uid, session?.centerId, session?.environment, session?.role, session?.mustChangePassword, session?.username, session?.email, session?.fullName, showToast]);
 
   const appendAudit = useCallback(
     async (action: string, entityType: string, entityId: string, summary: string, branchId?: string) => {
@@ -1270,13 +1364,18 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
 
   const loginWithEmailPassword = useCallback(
     async (
-      email: string,
+      identifier: string,
       password: string
     ): Promise<{ ok: boolean; errorCode?: string; errorMessage?: string }> => {
       setRejectedAuthInfo(null);
-      const cleanEmail = email.trim().toLowerCase();
+      const resolved = resolveLoginIdentifier(identifier);
+      if (resolved.isUsername && (!resolved.username || !USERNAME_REGEX.test(resolved.username))) {
+        const msg = 'اسم المستخدم غير صالح (3 إلى 32 حرفاً إنجليزياً أو أرقاماً أو _ أو -).';
+        showToast(msg, 'error');
+        return { ok: false, errorCode: 'auth/invalid-username', errorMessage: msg };
+      }
       try {
-        const result = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        const result = await signInWithEmailAndPassword(auth, resolved.email, password);
         await hydrateProductionSession(result.user);
         return { ok: true };
       } catch (err) {
@@ -1289,20 +1388,22 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
           case 'auth/invalid-credential':
           case 'auth/user-not-found':
           case 'auth/wrong-password':
-            msg = 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+            msg = resolved.isUsername
+              ? 'اسم المستخدم أو كلمة السر غير صحيحة.'
+              : 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
             break;
           case 'auth/invalid-email':
-            msg = 'صيغة البريد الإلكتروني غير صحيحة.';
+            msg = resolved.isUsername ? 'صيغة اسم المستخدم غير صحيحة.' : 'صيغة البريد الإلكتروني غير صحيحة.';
             break;
           case 'auth/user-disabled':
-            msg = 'تم تعطيل هذا الحساب. تواصل مع إدارة المركز.';
+            msg = 'تم إيقاف هذا الحساب. تواصل مع إدارة العيادة.';
             break;
           case 'auth/too-many-requests':
             msg = 'تم تجاوز عدد المحاولات المسموح به. انتظر قليلاً ثم أعد المحاولة.';
             break;
           case 'auth/operation-not-allowed':
             msg =
-              'تسجيل الدخول بالبريد وكلمة المرور غير مفعّل حالياً في المشروع. استخدم حساب Google الموحد.';
+              'الدخول باسم المستخدم وكلمة السر غير مفعّل بعد في إعدادات Firebase. يرجى تفعيله من وحدة التحكم.';
             break;
           case 'auth/network-request-failed':
             msg = 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.';
@@ -1322,10 +1423,16 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
   );
 
   const requestPasswordReset = useCallback(
-    async (email: string): Promise<{ ok: boolean; message: string }> => {
-      const cleanEmail = email.trim().toLowerCase();
+    async (identifier: string): Promise<{ ok: boolean; message: string }> => {
+      const resolved = resolveLoginIdentifier(identifier);
+      if (resolved.isUsername) {
+        const message =
+          'حسابات الموظفين باسم المستخدم ليس لها بريد إلكتروني للاستعادة الذاتية. يرجى التواصل مع مدير العيادة.';
+        showToast(message, 'info');
+        return { ok: false, message };
+      }
       try {
-        await sendPasswordResetEmail(auth, cleanEmail);
+        await sendPasswordResetEmail(auth, resolved.email);
         const message =
           'إذا كان هذا البريد مسجلاً لدينا، فسيصلك رابط إعادة تعيين كلمة المرور خلال دقائق.';
         showToast(message, 'success');
@@ -1354,6 +1461,77 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [showToast]
+  );
+
+  const completeFirstPasswordChange = useCallback(
+    async (
+      newPassword: string
+    ): Promise<{ ok: boolean; errorCode?: string; errorMessage?: string }> => {
+      if (!session) {
+        return { ok: false, errorMessage: 'لا توجد جلسة نشطة.' };
+      }
+      if (newPassword.length < 8) {
+        return { ok: false, errorMessage: 'كلمة السر الجديدة يجب ألا تقل عن 8 أحرف.' };
+      }
+      const now = new Date().toISOString();
+
+      if (session.environment === 'sandbox') {
+        setState((prev) => ({
+          ...prev,
+          staff: prev.staff.map((s) =>
+            s.id === session.uid
+              ? { ...s, mustChangePassword: false, passwordChangedAt: now, updatedAt: now }
+              : s
+          ),
+        }));
+        setSession((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
+        showToast('تم تحديث كلمة السر بنجاح.', 'success');
+        return { ok: true };
+      }
+
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        return { ok: false, errorMessage: 'انتهت جلسة الدخول. يرجى تسجيل الدخول مرة أخرى.' };
+      }
+
+      try {
+        await updatePassword(currentUser, newPassword);
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code: unknown }).code)
+            : '';
+        const msg =
+          code === 'auth/requires-recent-login'
+            ? 'لأسباب أمنية يرجى تسجيل الخروج ثم الدخول بكلمة السر المؤقتة وإعادة المحاولة.'
+            : code === 'auth/weak-password'
+              ? 'كلمة السر الجديدة ضعيفة جداً. اختر كلمة سر أقوى (8 أحرف على الأقل).'
+              : code === 'auth/network-request-failed'
+                ? 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.'
+                : 'تعذر تحديث كلمة السر. حاول مرة أخرى.';
+        return { ok: false, errorCode: code, errorMessage: msg };
+      }
+
+      try {
+        await updateDoc(doc(db, `centers/${session.centerId}/users`, session.uid), {
+          mustChangePassword: false,
+          passwordChangedAt: now,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        console.error('Failed clearing mustChangePassword flag:', err);
+        return {
+          ok: false,
+          errorMessage: 'تم تغيير كلمة السر لكن تعذر تحديث حالة الحساب. يرجى تسجيل الدخول من جديد.',
+        };
+      }
+
+      setSession((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
+      await loadProductionCenter(session.centerId, session.role, session.branchId, session.uid);
+      showToast('تم تعيين كلمة السر الجديدة بنجاح.', 'success');
+      return { ok: true };
+    },
+    [session, loadProductionCenter, showToast]
   );
 
   const markTwoFactorVerified = useCallback(
@@ -1498,6 +1676,265 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [session, appendAudit, showToast]
+  );
+
+  const createStaffAccount = useCallback(
+    async (payload: {
+      fullName: string;
+      username: string;
+      tempPassword: string;
+      role: Role;
+      branchId: string;
+      phone: string;
+      specialty: string;
+      licenseNo: string;
+    }): Promise<{ ok: boolean; errorMessage?: string }> => {
+      if (!session) {
+        return { ok: false, errorMessage: 'لا توجد جلسة نشطة.' };
+      }
+      if (!getRoleMeta(session.role).canManageStaff) {
+        return { ok: false, errorMessage: 'ليس لديك صلاحية إنشاء حسابات الموظفين.' };
+      }
+
+      const username = normalizeUsername(payload.username);
+      if (!USERNAME_REGEX.test(username)) {
+        return {
+          ok: false,
+          errorMessage: 'اسم المستخدم يجب أن يكون 3 إلى 32 حرفاً إنجليزياً صغيراً أو أرقاماً أو _ أو - دون مسافات.',
+        };
+      }
+      if (payload.tempPassword.length < 8) {
+        return { ok: false, errorMessage: 'كلمة السر المؤقتة يجب ألا تقل عن 8 أحرف.' };
+      }
+
+      // Enforce system_admin / branch_manager rules client-side too (enforced strictly in firestore.rules)
+      if (payload.role === 'system_admin') {
+        return {
+          ok: false,
+          errorMessage: 'دور مدير النظام لا يُنشأ باسم مستخدم؛ يتطلب بريداً إلكترونياً موثقاً.',
+        };
+      }
+      if (session.role === 'branch_manager') {
+        if (payload.role === 'branch_manager') {
+          return { ok: false, errorMessage: 'مدير الفرع لا يمكنه إنشاء مدير نظام أو مدير فرع آخر.' };
+        }
+        if (payload.branchId !== session.branchId && !session.branchIds.includes(payload.branchId)) {
+          return { ok: false, errorMessage: 'مدير الفرع يمكنه إضافة موظفين لفرعه فقط.' };
+        }
+      }
+
+      const internalEmail = usernameToInternalEmail(username);
+      const now = new Date().toISOString();
+      const targetBranchId = session.role === 'branch_manager' ? session.branchId : payload.branchId;
+
+      if (session.environment === 'sandbox') {
+        if (state.staff.some((s) => (s.username || '').toLowerCase() === username || s.email.toLowerCase() === internalEmail)) {
+          return { ok: false, errorMessage: 'اسم المستخدم مستخدم بالفعل، اختر اسماً آخر.' };
+        }
+        const record: StaffUser = {
+          id: makeId('stf'),
+          centerId: session.centerId,
+          branchId: targetBranchId,
+          branchIds: [targetBranchId],
+          username,
+          fullName: payload.fullName.trim(),
+          email: internalEmail,
+          phone: payload.phone.trim(),
+          role: payload.role,
+          specialty: payload.specialty.trim(),
+          licenseNo: payload.licenseNo.trim(),
+          twoFactorEnabled: false,
+          mustChangePassword: true,
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: session.uid,
+        };
+        setState((prev) => ({ ...prev, staff: [record, ...prev.staff] }));
+        await appendAudit(
+          'staff.create',
+          'users',
+          record.id,
+          `إنشاء حساب موظف (@${username}): ${record.fullName} (${getRoleMeta(record.role).label})`,
+          targetBranchId
+        );
+        showToast('تم إنشاء حساب الموظف بنجاح (سيُطلب منه تغيير كلمة السر عند أول دخول).', 'success');
+        return { ok: true };
+      }
+
+      if (!auth.currentUser) {
+        return { ok: false, errorMessage: 'يرجى تسجيل الدخول أولاً.' };
+      }
+
+      // 1. Pre-check unique username lock doc before calling Auth
+      const usernameLockRef = doc(db, `centers/${session.centerId}/usernames`, username);
+      try {
+        const existingLock = await getDoc(usernameLockRef);
+        if (existingLock.exists()) {
+          return { ok: false, errorMessage: 'اسم المستخدم مستخدم بالفعل، اختر اسماً آخر.' };
+        }
+      } catch (err) {
+        console.error('Username availability check failed:', err);
+        return { ok: false, errorMessage: 'تعذر التحقق من توفر اسم المستخدم حالياً.' };
+      }
+
+      // 2. Create Auth user using a throwaway secondary Firebase App so manager stays signed in
+      let createdAuth: Awaited<ReturnType<typeof createSecondaryStaffAuthUser>>;
+      try {
+        createdAuth = await createSecondaryStaffAuthUser(internalEmail, payload.tempPassword);
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code: unknown }).code)
+            : '';
+        if (code === 'auth/email-already-in-use') {
+          return { ok: false, errorMessage: 'اسم المستخدم مستخدم بالفعل، اختر اسماً آخر.' };
+        }
+        if (code === 'auth/weak-password') {
+          return { ok: false, errorMessage: 'كلمة السر المؤقتة ضعيفة. اختر 8 أحرف على الأقل.' };
+        }
+        if (code === 'auth/operation-not-allowed') {
+          return {
+            ok: false,
+            errorMessage: 'يرجى تفعيل الدخول بالبريد وكلمة السر من لوحة Firebase أولاً.',
+          };
+        }
+        if (code === 'auth/network-request-failed') {
+          return { ok: false, errorMessage: 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.' };
+        }
+        return { ok: false, errorMessage: 'تعذر إنشاء حساب الدخول للموظف.' };
+      }
+
+      // 3. Atomically write /users/{uid} and /usernames/{username} using the manager's primary session
+      const newUid = createdAuth.uid;
+      const userDocRef = doc(db, `centers/${session.centerId}/users`, newUid);
+      try {
+        const batch = writeBatch(db);
+        batch.set(userDocRef, {
+          centerId: session.centerId,
+          branchId: targetBranchId,
+          branchIds: [targetBranchId],
+          uid: newUid,
+          username,
+          fullName: payload.fullName.trim(),
+          email: internalEmail,
+          phone: payload.phone.trim(),
+          role: payload.role,
+          specialty: payload.specialty.trim(),
+          licenseNo: payload.licenseNo.trim(),
+          twoFactorEnabled: false,
+          mustChangePassword: true,
+          isActive: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdBy: auth.currentUser.uid,
+        });
+        batch.set(usernameLockRef, {
+          centerId: session.centerId,
+          branchId: targetBranchId,
+          uid: newUid,
+          username,
+          createdAt: serverTimestamp(),
+          createdBy: auth.currentUser.uid,
+        });
+        await batch.commit();
+      } catch (err) {
+        // Roll back the orphaned secondary Auth user if Firestore batch failed
+        await createdAuth.rollback();
+        console.error('Failed committing staff user + username lock batch:', err);
+        const msg =
+          err instanceof Error && err.message.includes('already-exists')
+            ? 'اسم المستخدم مستخدم بالفعل، اختر اسماً آخر.'
+            : 'تعذر حفظ بيانات الموظف أو حجز اسم المستخدم (تحقق من الصلاحيات).';
+        return { ok: false, errorMessage: msg };
+      } finally {
+        await createdAuth.dispose();
+      }
+
+      const record: StaffUser = {
+        id: newUid,
+        centerId: session.centerId,
+        branchId: targetBranchId,
+        branchIds: [targetBranchId],
+        uid: newUid,
+        username,
+        fullName: payload.fullName.trim(),
+        email: internalEmail,
+        phone: payload.phone.trim(),
+        role: payload.role,
+        specialty: payload.specialty.trim(),
+        licenseNo: payload.licenseNo.trim(),
+        twoFactorEnabled: false,
+        mustChangePassword: true,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: session.uid,
+      };
+      setState((prev) => ({ ...prev, staff: [record, ...prev.staff] }));
+      await appendAudit(
+        'staff.create',
+        'users',
+        newUid,
+        `إنشاء حساب موظف (@${username}): ${record.fullName} (${getRoleMeta(record.role).label})`,
+        targetBranchId
+      );
+      showToast('تم إنشاء حساب الموظف بنجاح. سيُطلب منه تغيير كلمة السر في أول دخول.', 'success');
+      return { ok: true };
+    },
+    [session, state.staff, appendAudit, showToast]
+  );
+
+  const toggleStaffActive = useCallback(
+    async (
+      staffId: string,
+      nextActive: boolean
+    ): Promise<{ ok: boolean; errorMessage?: string }> => {
+      if (!session) return { ok: false, errorMessage: 'لا توجد جلسة نشطة.' };
+      if (staffId === session.uid) {
+        return { ok: false, errorMessage: 'لا يمكن إيقاف أو تعديل حالة حسابك الحالي.' };
+      }
+      const target = state.staff.find((s) => s.id === staffId);
+      if (!target) return { ok: false, errorMessage: 'لم يتم العثور على سجل الموظف.' };
+      if (session.role === 'branch_manager') {
+        if (target.role === 'system_admin' || target.role === 'branch_manager') {
+          return { ok: false, errorMessage: 'ليس لديك صلاحية تعديل هذا الحساب.' };
+        }
+        if (target.branchId !== session.branchId && !session.branchIds.includes(target.branchId)) {
+          return { ok: false, errorMessage: 'ليس لديك صلاحية تعديل موظف في فرع آخر.' };
+        }
+      }
+
+      const now = new Date().toISOString();
+      if (session.environment === 'production' && auth.currentUser) {
+        try {
+          await updateDoc(doc(db, `centers/${session.centerId}/users`, staffId), {
+            isActive: nextActive,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          console.error('Failed toggling staff active status:', err);
+          return { ok: false, errorMessage: 'تعذر تحديث حالة الحساب.' };
+        }
+      }
+
+      setState((prev) => ({
+        ...prev,
+        staff: prev.staff.map((s) =>
+          s.id === staffId ? { ...s, isActive: nextActive, updatedAt: now } : s
+        ),
+      }));
+      await appendAudit(
+        nextActive ? 'staff.activate' : 'staff.deactivate',
+        'users',
+        staffId,
+        `${nextActive ? 'إعادة تفعيل' : 'إيقاف'} حساب الموظف ${target.fullName}`,
+        target.branchId
+      );
+      showToast(nextActive ? 'تمت إعادة تفعيل الحساب.' : 'تم إيقاف الحساب ومنع دخوله فوراً.', 'success');
+      return { ok: true };
+    },
+    [session, state.staff, appendAudit, showToast]
   );
 
   // ---------- Patients ----------
@@ -3687,6 +4124,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         discountValue,
         discountPiasters,
         discountReason,
+        couponId: appliedCoupon?.id,
         couponCode,
         discountStatus,
         discountApprovedBy: discountStatus === 'approved' ? session.fullName : undefined,
@@ -3983,6 +4421,8 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
                   cashRefundsPiasters: Number(dd.cashRefundsPiasters || 0),
                   cashExpensesPiasters: Number(dd.cashExpensesPiasters || 0),
                 }),
+                lastMovementId: payId,
+                lastMovementType: 'payment',
                 updatedAt: serverTimestamp(),
               });
             }
@@ -3993,6 +4433,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
                 const iPaid = Number(ii.paidPiasters || 0) + payload.amountPiasters;
                 tx.update(instRef, {
                   paidPiasters: iPaid,
+                  lastPaymentId: payId,
                   status: iPaid >= Number(ii.amountPiasters || 0) ? 'paid' : 'partial',
                   paidDate: payload.paidDate,
                   updatedAt: serverTimestamp(),
@@ -4114,6 +4555,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         });
         batch.update(doc(db, `centers/${session.centerId}/invoices`, inv.id), {
           refundedPiasters: nextRefunded,
+          lastRefundId: refId,
           status: nextStatus,
           updatedAt: serverTimestamp(),
         });
@@ -4127,6 +4569,8 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
               cashRefundsPiasters: nextRefCash,
               cashExpensesPiasters: drawer.cashExpensesPiasters,
             }),
+            lastMovementId: refId,
+            lastMovementType: 'refund',
             updatedAt: serverTimestamp(),
           });
         }
@@ -4270,6 +4714,8 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
               cashRefundsPiasters: drawer.cashRefundsPiasters,
               cashExpensesPiasters: nextExp,
             }),
+            lastMovementId: id,
+            lastMovementType: 'expense',
             updatedAt: serverTimestamp(),
           });
         }
@@ -6073,10 +6519,13 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     loginWithGoogle,
     loginWithEmailPassword,
     requestPasswordReset,
+    completeFirstPasswordChange,
     markTwoFactorVerified,
     logout,
     saveBranch,
     saveStaff,
+    createStaffAccount,
+    toggleStaffActive,
     savePatient,
     mergePatients,
     updateMedicalHistory,

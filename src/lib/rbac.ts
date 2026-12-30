@@ -55,7 +55,7 @@ export const ROLES: Record<Role, RoleMeta> = {
     canEditMedical: false,
     canViewProfits: true,
     canManageBranches: false,
-    canManageStaff: false,
+    canManageStaff: true,
     canManageSettings: false,
     canMergePatients: true,
     canAccessPatients: true,

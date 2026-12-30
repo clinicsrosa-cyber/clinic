@@ -9,7 +9,7 @@ import { todayYmd } from '../lib/seedData';
 
 type ReportTab = 'income' | 'treasury' | 'inventory' | 'attendance';
 
-const ROSA_LOGO_SRC = '/assets/aistudio/FB_IMG_1798659625364_967558bc.jpg';
+const ROSA_LOGO_SRC = '/rosa-logo.jpg';
 
 const ATT_STATUS_LABEL = {
   present: 'حاضر',

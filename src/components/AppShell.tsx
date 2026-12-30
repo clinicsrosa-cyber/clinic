@@ -54,7 +54,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { computeClinicAlerts, type ClinicAlertType } from '../lib/notifications';
 import { todayYmd } from '../lib/seedData';
 
-const ROSA_LOGO_SRC = '/assets/aistudio/FB_IMG_1798659625364_967558bc.jpg';
+const ROSA_LOGO_SRC = '/rosa-logo.jpg';
 
 function BrandMark({ size = 'md' }: { size?: 'sm' | 'md' }) {
   const [missing, setMissing] = useState(false);

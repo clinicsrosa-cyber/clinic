@@ -14,6 +14,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import { useItqan } from '../context/ItqanContext';
 import { ROLE_LIST } from '../lib/rbac';
+import { resolveLoginIdentifier, USERNAME_REGEX } from '../lib/validation';
 import type { Role } from '../types/domain';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -33,7 +34,7 @@ const MAX_FAILED_ATTEMPTS = 5;
 const COOLDOWN_SECONDS = 60;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-const ROSA_LOGO_SRC = '/assets/aistudio/FB_IMG_1798659625364_967558bc.jpg';
+const ROSA_LOGO_SRC = '/rosa-logo.jpg';
 
 /**
  * Renders the exact attached Rosa logo file verbatim without redrawing or editing it.
@@ -204,13 +205,17 @@ export function LoginView() {
       return;
     }
 
-    const cleanEmail = email.trim();
+    const cleanIdentifier = email.trim();
     const nextFieldErrors: { email?: string; password?: string } = {};
 
-    if (!cleanEmail) {
-      nextFieldErrors.email = 'يرجى إدخال البريد الإلكتروني.';
-    } else if (!EMAIL_REGEX.test(cleanEmail)) {
-      nextFieldErrors.email = 'صيغة البريد الإلكتروني غير صحيحة.';
+    if (!cleanIdentifier) {
+      nextFieldErrors.email = 'يرجى إدخال اسم المستخدم أو البريد الإلكتروني.';
+    } else if (cleanIdentifier.includes('@')) {
+      if (!EMAIL_REGEX.test(cleanIdentifier)) {
+        nextFieldErrors.email = 'صيغة البريد الإلكتروني غير صحيحة.';
+      }
+    } else if (!USERNAME_REGEX.test(cleanIdentifier.toLowerCase())) {
+      nextFieldErrors.email = 'اسم المستخدم غير صالح (3 إلى 32 حرفاً إنجليزياً أو أرقاماً أو _ أو -).';
     }
 
     if (!password) {
@@ -226,7 +231,7 @@ export function LoginView() {
 
     setSubmittingPassword(true);
     try {
-      const result = await loginWithEmailPassword(cleanEmail, password);
+      const result = await loginWithEmailPassword(cleanIdentifier, password);
       if (!result.ok) {
         setPassword('');
         setShowPassword(false);
@@ -246,7 +251,7 @@ export function LoginView() {
             );
           } else {
             setFailedAttempts(nextAttempts);
-            setFormError(result.errorMessage || 'البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+            setFormError(result.errorMessage || 'اسم المستخدم أو كلمة المرور غير صحيحة.');
           }
         } else if (result.errorMessage) {
           setFormError(result.errorMessage);
@@ -266,19 +271,24 @@ export function LoginView() {
     setFormError(null);
     setFieldErrors({});
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      setFieldErrors({ email: 'أدخل بريدك الإلكتروني أولاً لإرسال رابط الاستعادة.' });
+    const cleanIdentifier = email.trim();
+    if (!cleanIdentifier) {
+      setFieldErrors({ email: 'أدخل البريد الإلكتروني أو اسم المستخدم أولاً.' });
       return;
     }
-    if (!EMAIL_REGEX.test(cleanEmail)) {
+    const resolved = resolveLoginIdentifier(cleanIdentifier);
+    if (resolved.isUsername) {
+      setFormError('حسابات الموظفين باسم المستخدم يتم إعادة تعيين كلمة السر لها عن طريق مدير العيادة.');
+      return;
+    }
+    if (!EMAIL_REGEX.test(cleanIdentifier)) {
       setFieldErrors({ email: 'صيغة البريد الإلكتروني غير صحيحة.' });
       return;
     }
 
     setSendingReset(true);
     try {
-      await requestPasswordReset(cleanEmail);
+      await requestPasswordReset(cleanIdentifier);
     } finally {
       setSendingReset(false);
     }
@@ -404,7 +414,7 @@ export function LoginView() {
                   : 'text-[#6E7E79] hover:text-[#0B3F3A]'
               }`}
             >
-              <span>البريد وكلمة المرور</span>
+              <span>اسم المستخدم وكلمة السر</span>
               {authTab === 'password' && (
                 <span
                   className="absolute inset-x-0 -bottom-px h-[2px] bg-[#B8CD34]"
@@ -618,12 +628,12 @@ export function LoginView() {
                   htmlFor="rosa-login-email"
                   className="block text-sm font-bold text-[#0B3F3A]"
                 >
-                  البريد الإلكتروني
+                  اسم المستخدم أو البريد الإلكتروني
                 </label>
                 <input
                   id="rosa-login-email"
-                  name="email"
-                  type="email"
+                  name="username"
+                  type="text"
                   dir="ltr"
                   autoComplete="username"
                   autoCapitalize="none"
@@ -638,7 +648,7 @@ export function LoginView() {
                   }}
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'rosa-email-error' : undefined}
-                  placeholder="name@clinic.com"
+                  placeholder="sara_agami"
                   className={`mt-2 min-h-[48px] w-full rounded-lg border bg-[#FAFBF5] px-4 text-start text-sm text-[#0B3F3A] placeholder:text-[#8A9793] transition-colors duration-150 focus:bg-white focus:outline-none disabled:opacity-60 ${
                     fieldErrors.email
                       ? 'border-[#B42318] focus:border-[#B42318]'

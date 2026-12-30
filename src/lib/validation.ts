@@ -14,6 +14,74 @@ export const branchInputSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+export const STAFF_INTERNAL_DOMAIN = 'rosa.invalid';
+export const USERNAME_REGEX = /^[a-z0-9_\-]{3,32}$/;
+
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function usernameToInternalEmail(username: string): string {
+  return `${normalizeUsername(username)}@${STAFF_INTERNAL_DOMAIN}`;
+}
+
+export function isStaffInternalEmail(email: string): boolean {
+  const lower = email.trim().toLowerCase();
+  if (!lower.endsWith(`@${STAFF_INTERNAL_DOMAIN}`)) return false;
+  const localPart = lower.slice(0, -(`@${STAFF_INTERNAL_DOMAIN}`).length);
+  return USERNAME_REGEX.test(localPart);
+}
+
+export function resolveLoginIdentifier(raw: string): { email: string; isUsername: boolean; username?: string } {
+  const clean = raw.trim().toLowerCase();
+  if (clean.includes('@')) {
+    return {
+      email: clean,
+      isUsername: isStaffInternalEmail(clean),
+      username: isStaffInternalEmail(clean) ? clean.split('@')[0] : undefined,
+    };
+  }
+  return {
+    email: usernameToInternalEmail(clean),
+    isUsername: true,
+    username: clean,
+  };
+}
+
+export const createStaffAccountSchema = z.object({
+  fullName: z.string().trim().min(2, 'الاسم الكامل مطلوب (حرفان على الأقل)').max(120),
+  username: z
+    .string()
+    .trim()
+    .transform((v) => v.toLowerCase())
+    .refine(
+      (v) => USERNAME_REGEX.test(v),
+      'اسم المستخدم يجب أن يكون 3 إلى 32 حرفاً إنجليزياً صغيراً أو أرقاماً أو _ أو - دون مسافات'
+    ),
+  tempPassword: z
+    .string()
+    .min(8, 'كلمة السر المؤقتة يجب ألا تقل عن 8 أحرف')
+    .max(72, 'كلمة السر المؤقتة طويلة جداً'),
+  phone: z.string().trim().max(20).optional().default(''),
+  role: z.enum(['system_admin', 'branch_manager', 'reception', 'doctor', 'specialist', 'inventory']),
+  branchId: z.string().trim().regex(idRegex, 'معرف الفرع غير صالح').max(128),
+  specialty: z.string().trim().max(100).optional().default(''),
+  licenseNo: z.string().trim().max(60).optional().default(''),
+});
+
+export const changePasswordSchema = z
+  .object({
+    newPassword: z
+      .string()
+      .min(8, 'كلمة السر الجديدة يجب ألا تقل عن 8 أحرف')
+      .max(72, 'كلمة السر طويلة جداً'),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'كلمتا السر غير متطابقتين',
+    path: ['confirmPassword'],
+  });
+
 export const staffInputSchema = z.object({
   fullName: z.string().trim().min(2, 'الاسم الكامل مطلوب').max(120),
   email: z.string().trim().email('البريد الإلكتروني غير صحيح').max(160),
