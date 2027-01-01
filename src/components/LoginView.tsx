@@ -30,16 +30,10 @@ const IS_PRODUCTION_UI =
 
 /**
  * Safe in-memory role preview (uses local sample data only, never real Firestore/Auth).
- * Shown in local dev and AI Studio review previews (ais-dev / ais-pre) on mobile & desktop,
- * while remaining hidden on any real deployed custom domain.
+ * Always visible per user request so features can be showcased on installed mobile apps,
+ * while internal developer/DB diagnostics stay strictly hidden via IS_PRODUCTION_UI.
  */
-const SHOW_ROLE_PREVIEW =
-  !IS_PRODUCTION_UI ||
-  (typeof window !== 'undefined' &&
-    (window.location.hostname.includes('ais-dev-') ||
-      window.location.hostname.includes('ais-pre-') ||
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1'));
+const SHOW_ROLE_PREVIEW = true;
 
 const FIRESTORE_CONSOLE_URL = IS_PRODUCTION_UI
   ? ''
