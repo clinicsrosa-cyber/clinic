@@ -37,6 +37,8 @@ export interface Branch {
   city: string;
   address: string;
   phone: string;
+  /** Additional booking & WhatsApp numbers (newline or comma separated) shown one per line on membership cards. */
+  whatsappPhones?: string;
   hours: string;
   roomsCount: number;
   isActive: boolean;
@@ -122,7 +124,6 @@ export interface Patient {
   fullName: string;
   phone: string; // Normalized +201...
   secondaryPhone: string;
-  nationalIdLast4: string;
   gender: 'female' | 'male';
   birthDate: string;
   city: string;
@@ -138,6 +139,9 @@ export interface Patient {
   mergedIntoId?: string;
   hasActiveContraindication: boolean;
   hasSignedPrivacyConsent: boolean;
+  /** Wallet balance in integer piasters. NEVER negative; mutated ONLY atomically with a patientLedger doc. */
+  walletBalancePiasters?: number;
+  lastLedgerEntryId?: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -277,20 +281,72 @@ export interface WaitlistEntry {
   createdBy: string;
 }
 
+export type MembershipCardStatus = 'available' | 'linked' | 'cancelled' | 'active' | 'revoked';
+
 export interface PatientCard {
+  id: string;
+  centerId: string;
+  branchId: string;
+  /** Sequential printed card number, e.g. ROSA-0001 */
+  cardNumber?: string;
+  batchId?: string;
+  patientId: string; // '' when status === 'available'
+  patientName: string;
+  fileNo: string;
+  token: string;
+  tokenHash: string;
+  status: MembershipCardStatus;
+  issuedAt: string;
+  linkedAt?: string;
+  linkedBy?: string;
+  revokedAt?: string;
+  revokedBy?: string;
+  revokeReason?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export interface CardBatch {
+  id: string;
+  centerId: string;
+  branchId: string;
+  batchCode?: string;
+  count: number;
+  startSeq: number;
+  endSeq: number;
+  startCardNumber: string;
+  endCardNumber: string;
+  createdByName: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export type PatientLedgerType = 'deposit' | 'invoice_deduction' | 'refund';
+
+export interface PatientLedgerEntry {
   id: string;
   centerId: string;
   branchId: string;
   patientId: string;
   patientName: string;
-  fileNo: string;
-  token: string;
-  tokenHash: string;
-  status: 'active' | 'revoked';
-  issuedAt: string;
-  revokedAt?: string;
-  revokedBy?: string;
-  revokeReason?: string;
+  patientFileNo: string;
+  type: PatientLedgerType;
+  amountPiasters: number;
+  signedDeltaPiasters: number;
+  balanceBeforePiasters: number;
+  balanceAfterPiasters: number;
+  method: PaymentMethod;
+  cardRef?: string;
+  receiptNo: string;
+  invoiceId?: string;
+  invoiceNo?: string;
+  cashDrawerId?: string;
+  notes: string;
+  recordedByName: string;
+  entryDate: string; // YYYY-MM-DD
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -348,6 +404,7 @@ export type AppView =
   | 'dashboard'
   | 'calendar'
   | 'checkin'
+  | 'cards'
   | 'services'
   | 'packages'
   | 'finance'
@@ -363,7 +420,8 @@ export type AppView =
   | 'branches'
   | 'staff'
   | 'audit'
-  | 'settings';
+  | 'settings'
+  | 'guide';
 
 // ---------- Phase 2B: Packages, Sessions, Clinical & Mounjaro ----------
 
@@ -400,6 +458,8 @@ export interface WhatsAppMessageLog {
   phone: string;
   messageType: 'confirmation' | 'reminder' | 'balance';
   channel: 'wa_me_manual';
+  appointmentId?: string;
+  targetDate?: string; // YYYY-MM-DD
   sentByName: string;
   sentAt: string;
   createdAt: string;
@@ -681,7 +741,7 @@ export interface MounjaroBatchRef {
 
 // ---------- Phase 2C: Finance, Installments, Cash Drawers, Expenses, HR & Commissions ----------
 
-export type PaymentMethod = 'cash' | 'visa';
+export type PaymentMethod = 'cash' | 'visa' | 'wallet';
 
 export interface InvoiceItem {
   description: string;
@@ -736,6 +796,7 @@ export interface PaymentRecord {
   patientName: string;
   installmentId?: string;
   cashDrawerId?: string;
+  walletLedgerId?: string;
   method: PaymentMethod;
   /** Last 4 digits or POS slip reference — accounting record only, no online charging. */
   cardRef: string;
@@ -851,7 +912,7 @@ export interface CashDrawer {
   cashRefundsPiasters: number;
   cashExpensesPiasters: number;
   lastMovementId?: string;
-  lastMovementType?: 'payment' | 'refund' | 'expense';
+  lastMovementType?: 'payment' | 'refund' | 'expense' | 'wallet_deposit' | 'wallet_refund';
   status: 'open' | 'handed_over' | 'closed';
   handedOverToName?: string;
   handoverAmountPiasters?: number;

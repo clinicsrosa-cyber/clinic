@@ -27,6 +27,7 @@
         "city": { "type": "string", "maxLength": 80 },
         "address": { "type": "string", "maxLength": 240 },
         "phone": { "type": "string", "pattern": "^(\\+?20)?0?1[0125][0-9]{8}$|^0[2-9][0-9]{7,8}$", "maxLength": 20 },
+        "whatsappPhones": { "type": "string", "maxLength": 240 },
         "hours": { "type": "string", "maxLength": 120 },
         "roomsCount": { "type": "integer" },
         "isActive": { "type": "boolean" },
@@ -87,7 +88,6 @@
         "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
         "phone": { "type": "string", "pattern": "^\\+201[0125][0-9]{8}$", "maxLength": 16 },
         "secondaryPhone": { "type": "string", "maxLength": 20 },
-        "nationalIdLast4": { "type": "string", "maxLength": 4 },
         "gender": { "type": "string", "enum": ["female", "male"] },
         "birthDate": { "type": "string", "maxLength": 12 },
         "city": { "type": "string", "maxLength": 80 },
@@ -103,6 +103,8 @@
         "mergedIntoId": { "type": "string", "maxLength": 128 },
         "hasActiveContraindication": { "type": "boolean" },
         "hasSignedPrivacyConsent": { "type": "boolean" },
+        "walletBalancePiasters": { "type": "integer" },
+        "lastLedgerEntryId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "createdBy": { "type": "string", "maxLength": 128 }
@@ -226,6 +228,51 @@
       },
       "required": ["centerId", "centerName", "currency", "slotDurationMin", "idleTimeoutMin", "enforce2FAForManagers", "updatedAt"]
     },
+    "CardBatch": {
+      "title": "CardBatch",
+      "description": "Immutable batch record of pre-printed membership cards.",
+      "type": "object",
+      "properties": {
+        "centerId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "batchCode": { "type": "string", "maxLength": 40 },
+        "count": { "type": "integer" },
+        "startSeq": { "type": "integer" },
+        "endSeq": { "type": "integer" },
+        "startCardNumber": { "type": "string", "pattern": "^ROSA-[0-9]{4,8}$", "maxLength": 16 },
+        "endCardNumber": { "type": "string", "pattern": "^ROSA-[0-9]{4,8}$", "maxLength": 16 },
+        "issuedByName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["centerId", "branchId", "batchCode", "count", "startSeq", "endSeq", "startCardNumber", "endCardNumber", "createdAt", "updatedAt", "createdBy"]
+    },
+    "PatientLedgerEntry": {
+      "title": "PatientLedgerEntry",
+      "description": "Strictly append-only wallet ledger entry paired atomically with patient.walletBalancePiasters.",
+      "type": "object",
+      "properties": {
+        "centerId": { "type": "string", "maxLength": 128 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["deposit", "invoice_deduction", "refund"] },
+        "amountPiasters": { "type": "integer" },
+        "signedDeltaPiasters": { "type": "integer" },
+        "balanceBeforePiasters": { "type": "integer" },
+        "balanceAfterPiasters": { "type": "integer" },
+        "method": { "type": "string", "enum": ["cash", "visa", "wallet"] },
+        "receiptNo": { "type": "string", "maxLength": 40 },
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "cashDrawerId": { "type": "string", "maxLength": 128 },
+        "entryDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 12 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["centerId", "branchId", "patientId", "type", "amountPiasters", "signedDeltaPiasters", "balanceBeforePiasters", "balanceAfterPiasters", "method", "entryDate", "createdAt", "updatedAt", "createdBy"]
+    },
     "GenericTenantRecord": {
       "title": "GenericTenantRecord",
       "description": "Shared envelope for Phase 2 and Phase 3 collections under centers/{centerId} with branchId, audit metadata, and integer piasters for money.",
@@ -293,6 +340,10 @@
     "/centers/{centerId}/notifications/{docId}": { "schema": "GenericTenantRecord", "description": "Internal staff notifications." },
     "/centers/{centerId}/auditLog/{docId}": { "schema": "AuditLog", "description": "Immutable append-only audit log." },
     "/centers/{centerId}/errorLog/{docId}": { "schema": "GenericTenantRecord", "description": "Append-only operational error log." },
-    "/centers/{centerId}/settings/{docId}": { "schema": "CenterSettings", "description": "Center & branch settings." }
+    "/centers/{centerId}/settings/{docId}": { "schema": "CenterSettings", "description": "Center & branch settings." },
+    "/centers/{centerId}/patientCards/{docId}": { "schema": "GenericTenantRecord", "description": "Issued/linked/cancelled membership QR cards with unique sequential ROSA numbers." },
+    "/centers/{centerId}/cardBatches/{docId}": { "schema": "CardBatch", "description": "Immutable card issuance batch records." },
+    "/centers/{centerId}/counters/{docId}": { "schema": "GenericTenantRecord", "description": "Sequential numbering counters (e.g. membershipCards)." },
+    "/centers/{centerId}/patientLedger/{docId}": { "schema": "PatientLedgerEntry", "description": "Immutable append-only patient wallet ledger." }
   }
 }

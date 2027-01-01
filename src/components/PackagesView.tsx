@@ -29,10 +29,10 @@ const CATEGORY_LABEL: Record<PackageCategory, string> = {
 };
 
 const STATUS_STYLE: Record<PatientPackageStatus, { label: string; className: string }> = {
-  active: { label: 'نشطة', className: 'bg-[#EBF4F3] text-[#1F7A70]' },
-  frozen: { label: 'مجمّدة', className: 'bg-[#EEF2F8] text-[#22304A]' },
+  active: { label: 'نشطة', className: 'bg-[#E7F0EC] text-[#0B3F3A]' },
+  frozen: { label: 'مجمّدة', className: 'bg-[#EEF2F8] text-[#0B3F3A]' },
   expired: { label: 'منتهية', className: 'bg-[#FDF3F2] text-[#912018]' },
-  completed: { label: 'مكتملة', className: 'bg-[#F1F4F8] text-[#5C6B82]' },
+  completed: { label: 'مكتملة', className: 'bg-[#F1F4F8] text-[#4E615C]' },
   cancelled: { label: 'ملغاة', className: 'bg-[#F5F7FA] text-[#8896AA]' },
 };
 
@@ -306,8 +306,8 @@ export function PackagesView({ onOpenPatient }: Props) {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-[#22304A]">الباقات والجلسات</h1>
-          <p className="mt-1 text-xs text-[#5C6B82]">
+          <h1 className="text-xl font-semibold text-[#0B3F3A]">الباقات والجلسات</h1>
+          <p className="mt-1 text-xs text-[#4E615C]">
             إدارة باقات المرضى، التجميد وتمديد الصلاحية، النقل بين الفروع، وقوالب الباقات القابلة للإضافة.
           </p>
         </div>
@@ -326,7 +326,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                 setAssignError('');
                 setAssignOpen(true);
               }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#082F2B] cursor-pointer"
             >
               <UserPlus className="h-4 w-4" />
               <span>تفعيل باقة لمريض</span>
@@ -336,7 +336,7 @@ export function PackagesView({ onOpenPatient }: Props) {
             <button
               type="button"
               onClick={() => openNewTemplate(false)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B3F3A] px-4 py-2 text-xs font-bold text-white hover:bg-[#082F2B] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-bold text-white hover:bg-[#082F2B] cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>إضافة باقة</span>
@@ -346,7 +346,7 @@ export function PackagesView({ onOpenPatient }: Props) {
             <button
               type="button"
               onClick={() => openNewTemplate(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B3F3A] px-4 py-2 text-xs font-bold text-white hover:bg-[#082F2B] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-bold text-white hover:bg-[#082F2B] cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>إضافة عرض بفترة</span>
@@ -356,7 +356,7 @@ export function PackagesView({ onOpenPatient }: Props) {
       </div>
 
       {/* View Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE2D8]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E7DC]">
         <nav className="flex gap-1 overflow-x-auto" aria-label="أقسام الباقات والعروض">
           <button
             type="button"
@@ -398,7 +398,7 @@ export function PackagesView({ onOpenPatient }: Props) {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | PatientPackageStatus)}
             aria-label="تصفية حسب حالة الباقة"
-            className="mb-2 h-8 rounded-lg border border-[#E5EAF0] bg-white px-2.5 text-xs text-[#22304A]"
+            className="mb-2 min-h-[44px] rosa-leaf-sm border border-[#E2E7DC] bg-white px-2.5 text-xs text-[#0B3F3A]"
           >
             <option value="all">كل الحالات</option>
             <option value="active">نشطة</option>
@@ -416,11 +416,11 @@ export function PackagesView({ onOpenPatient }: Props) {
             const pct = pkg.totalSessions > 0 ? Math.round((pkg.usedSessions / pkg.totalSessions) * 100) : 0;
             const st = STATUS_STYLE[pkg.effectiveStatus];
             return (
-              <article key={pkg.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5 space-y-3.5">
+              <article key={pkg.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5 space-y-3.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm font-semibold text-[#22304A]">{pkg.packageName}</h2>
+                      <h2 className="text-sm font-semibold text-[#0B3F3A]">{pkg.packageName}</h2>
                       <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${st.className}`}>
                         {st.label}
                       </span>
@@ -428,32 +428,32 @@ export function PackagesView({ onOpenPatient }: Props) {
                     <button
                       type="button"
                       onClick={() => onOpenPatient(pkg.patientId)}
-                      className="mt-1 text-xs font-medium text-[#1F7A70] hover:underline cursor-pointer"
+                      className="mt-1 text-xs font-medium text-[#0B3F3A] hover:underline cursor-pointer"
                     >
                       {pkg.patientName} — فتح الملف وخصم جلسة
                     </button>
                   </div>
-                  <div className="text-left text-xs font-semibold text-[#22304A] tabular-nums">
+                  <div className="text-left text-xs font-semibold text-[#0B3F3A] tabular-nums">
                     {formatEgp(pkg.pricePiasters)}
                   </div>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between text-xs text-[#5C6B82] tabular-nums">
+                  <div className="flex items-center justify-between text-xs text-[#4E615C] tabular-nums">
                     <span>
-                      المتبقي <strong className="text-[#22304A]">{pkg.remainingSessions}</strong> من {pkg.totalSessions} جلسة
+                      المتبقي <strong className="text-[#0B3F3A]">{pkg.remainingSessions}</strong> من {pkg.totalSessions} جلسة
                     </span>
                     <span>{pct}% مستهلك</span>
                   </div>
                   <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#EDF1F5]">
                     <div
-                      className="h-full rounded-full bg-[#1F7A70] transition-all"
+                      className="h-full rounded-full bg-[#0B3F3A] transition-all"
                       style={{ width: `${Math.min(100, pct)}%` }}
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#5C6B82] tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#4E615C] tabular-nums">
                   <span>{CATEGORY_LABEL[pkg.category]}</span>
                   <span>الفرع: {branchName(pkg.branchId)}</span>
                   <span>الصلاحية حتى: {formatArabicDate(pkg.expiryDate)}</span>
@@ -473,7 +473,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                         setFreezeReason('');
                         setFreezeError('');
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] px-3 py-1.5 text-xs font-medium text-[#22304A] hover:bg-[#F5F7FA] cursor-pointer"
+                      className="inline-flex items-center gap-1 rosa-leaf-sm border border-[#E2E7DC] px-3 py-1.5 text-xs font-medium text-[#0B3F3A] hover:bg-[#F5F7FA] cursor-pointer"
                     >
                       <Snowflake className="h-3.5 w-3.5" />
                       <span>تجميد</span>
@@ -483,7 +483,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                     <button
                       type="button"
                       onClick={() => void unfreezePatientPackage(pkg.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#CFE5E1] bg-[#EBF4F3] px-3 py-1.5 text-xs font-medium text-[#1F7A70] cursor-pointer"
+                      className="inline-flex items-center gap-1 rosa-leaf-sm border border-[#C6D9D3] bg-[#E7F0EC] px-3 py-1.5 text-xs font-medium text-[#0B3F3A] cursor-pointer"
                     >
                       <Play className="h-3.5 w-3.5" />
                       <span>إلغاء التجميد وتمديد الصلاحية</span>
@@ -499,7 +499,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                         setTransferReason('');
                         setTransferError('');
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] px-3 py-1.5 text-xs font-medium text-[#5C6B82] hover:bg-[#F5F7FA] cursor-pointer"
+                      className="inline-flex items-center gap-1 rosa-leaf-sm border border-[#E2E7DC] px-3 py-1.5 text-xs font-medium text-[#4E615C] hover:bg-[#F5F7FA] cursor-pointer"
                     >
                       <ArrowLeftRight className="h-3.5 w-3.5" />
                       <span>نقل فرع</span>
@@ -508,7 +508,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                   <button
                     type="button"
                     onClick={() => onOpenPatient(pkg.patientId)}
-                    className="mr-auto text-xs font-medium text-[#1F7A70] hover:underline cursor-pointer"
+                    className="mr-auto text-xs font-medium text-[#0B3F3A] hover:underline cursor-pointer"
                   >
                     سجل الجلسات
                   </button>
@@ -518,9 +518,9 @@ export function PackagesView({ onOpenPatient }: Props) {
           })}
 
           {filteredPatientPackages.length === 0 && (
-            <div className="md:col-span-2 rounded-xl border border-[#E5EAF0] bg-white px-6 py-12 text-center">
+            <div className="md:col-span-2 rosa-leaf-card border border-[#E2E7DC] bg-white px-6 py-12 text-center">
               <Package className="mx-auto h-7 w-7 text-[#8896AA]" />
-              <p className="mt-2 text-sm text-[#5C6B82]">لا توجد باقات مطابقة لهذا الفرع أو الفلتر.</p>
+              <p className="mt-2 text-sm text-[#4E615C]">لا توجد باقات مطابقة لهذا الفرع أو الفلتر.</p>
             </div>
           )}
         </div>
@@ -543,12 +543,12 @@ export function PackagesView({ onOpenPatient }: Props) {
             return (
               <article
                 key={tpl.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-[#DCE2D8] bg-white p-5"
+                className="flex flex-col justify-between gap-3 rosa-leaf-card border border-[#E2E7DC] bg-white p-5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-extrabold text-[#0B3F3A]">{tpl.name}</h3>
+                      <h3 className="text-sm font-bold text-[#0B3F3A]">{tpl.name}</h3>
                       <div className="mt-1 text-xs text-[#4E615C]">
                         {tpl.isOffer ? 'عرض محدد المدة' : 'باقة'} · {CATEGORY_LABEL[tpl.category]} ·{' '}
                         {branchName(tpl.branchId)}
@@ -579,7 +579,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                   )}
                 </div>
 
-                <div className="space-y-2 border-t border-[#DCE2D8] pt-3">
+                <div className="space-y-2 border-t border-[#E2E7DC] pt-3">
                   <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                     <span className="text-[#4E615C]">
                       {tpl.totalSessions} جلسة · صلاحية {tpl.validityDays} يوم
@@ -590,7 +590,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                           {formatEgp(tpl.originalPricePiasters)}
                         </span>
                       ) : null}
-                      <span className="text-sm font-extrabold text-[#0B3F3A]">
+                      <span className="text-sm font-bold text-[#0B3F3A]">
                         {formatEgp(tpl.pricePiasters)}
                       </span>
                     </div>
@@ -615,7 +615,7 @@ export function PackagesView({ onOpenPatient }: Props) {
             );
           })}
           {tab === 'offers' && visibleOffers.length === 0 && (
-            <div className="md:col-span-2 lg:col-span-3 rounded-xl border border-[#DCE2D8] bg-white px-6 py-12 text-center text-sm text-[#6E7E79]">
+            <div className="md:col-span-2 lg:col-span-3 rosa-leaf-card border border-[#E2E7DC] bg-white px-6 py-12 text-center text-sm text-[#6E7E79]">
               لا توجد عروض محددة المدة حالياً.
             </div>
           )}
@@ -624,33 +624,33 @@ export function PackagesView({ onOpenPatient }: Props) {
 
       {/* Modal: Save Template */}
       {tplOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">
                 {editingTplId ? 'تعديل قالب باقة' : 'إضافة قالب باقة جديد'}
               </h3>
               <button type="button" onClick={() => setTplOpen(false)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleSaveTemplate} className="mt-4 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">اسم الباقة</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">اسم الباقة</label>
                 <input
                   value={tplForm.name}
                   onChange={(e) => setTplForm({ ...tplForm, name: e.target.value })}
                   placeholder="مثال: باقة نحت القوام 8 جلسات"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">التصنيف</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">التصنيف</label>
                   <select
                     value={tplForm.category}
                     onChange={(e) => setTplForm({ ...tplForm, category: e.target.value as PackageCategory })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                   >
                     <option value="nutrition">تغذية وتخسيس</option>
                     <option value="physio">علاج طبيعي</option>
@@ -659,11 +659,11 @@ export function PackagesView({ onOpenPatient }: Props) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">متاحة في</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">متاحة في</label>
                   <select
                     value={tplForm.branchId}
                     onChange={(e) => setTplForm({ ...tplForm, branchId: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                   >
                     <option value="all">جميع الفروع</option>
                     {accessibleBranches.map((b) => (
@@ -676,73 +676,73 @@ export function PackagesView({ onOpenPatient }: Props) {
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">عدد الجلسات</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">عدد الجلسات</label>
                   <input
                     type="number"
                     min={1}
                     max={200}
                     value={tplForm.totalSessions}
                     onChange={(e) => setTplForm({ ...tplForm, totalSessions: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">الصلاحية (يوم)</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">الصلاحية (يوم)</label>
                   <input
                     type="number"
                     min={7}
                     max={730}
                     value={tplForm.validityDays}
                     onChange={(e) => setTplForm({ ...tplForm, validityDays: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">السعر (ج.م)</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">السعر (ج.م)</label>
                   <input
                     type="number"
                     min={0}
                     step="0.01"
                     value={tplForm.priceEgp}
                     onChange={(e) => setTplForm({ ...tplForm, priceEgp: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 items-end">
-                <label className="flex items-center gap-2 rounded-lg border border-[#EDF1F5] bg-[#FAFBFC] px-3 py-2.5 text-xs text-[#22304A] cursor-pointer">
+                <label className="flex items-center gap-2 rosa-leaf-sm border border-[#EDF1F5] bg-[#F8F9F4] px-3 py-2.5 text-xs text-[#0B3F3A] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={tplForm.allowFreeze}
                     onChange={(e) => setTplForm({ ...tplForm, allowFreeze: e.target.checked })}
-                    className="accent-[#1F7A70]"
+                    className="accent-[#0B3F3A]"
                   />
                   <span>السماح بالتجميد</span>
                 </label>
                 {tplForm.allowFreeze && (
                   <div>
-                    <label className="block text-xs font-medium text-[#22304A]">أقصى مدة تجميد (يوم)</label>
+                    <label className="block text-xs font-medium text-[#0B3F3A]">أقصى مدة تجميد (يوم)</label>
                     <input
                       type="number"
                       min={0}
                       max={180}
                       value={tplForm.maxFreezeDays}
                       onChange={(e) => setTplForm({ ...tplForm, maxFreezeDays: e.target.value })}
-                      className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                      className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                     />
                   </div>
                 )}
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">وصف مختصر</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">وصف مختصر</label>
                 <textarea
                   rows={2}
                   value={tplForm.description}
                   onChange={(e) => setTplForm({ ...tplForm, description: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                  className="mt-1 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
                 />
               </div>
-              <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] p-3.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] p-3.5 sm:grid-cols-2">
                 <label className="sm:col-span-2 flex min-h-[40px] items-center gap-2 text-xs font-bold text-[#0B3F3A] cursor-pointer">
                   <input
                     type="checkbox"
@@ -758,7 +758,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                     type="date"
                     value={tplForm.startDate}
                     onChange={(e) => setTplForm({ ...tplForm, startDate: e.target.value })}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
+                    className="mt-1 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
                   />
                 </div>
                 <div>
@@ -767,7 +767,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                     type="date"
                     value={tplForm.endDate}
                     onChange={(e) => setTplForm({ ...tplForm, endDate: e.target.value })}
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
+                    className="mt-1 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -779,7 +779,7 @@ export function PackagesView({ onOpenPatient }: Props) {
                     value={tplForm.originalPriceEgp}
                     onChange={(e) => setTplForm({ ...tplForm, originalPriceEgp: e.target.value })}
                     placeholder="مثال: 900"
-                    className="mt-1 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
+                    className="mt-1 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums"
                   />
                 </div>
               </div>
@@ -793,14 +793,14 @@ export function PackagesView({ onOpenPatient }: Props) {
                 <span>القالب متاح للتفعيل</span>
               </label>
               {tplError && <p className="text-xs font-bold text-[#7D221A]">{tplError}</p>}
-              <div className="flex justify-end gap-2 border-t border-[#E5EAF0] pt-3">
-                <button type="button" onClick={() => setTplOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+              <div className="flex justify-end gap-2 border-t border-[#E2E7DC] pt-3">
+                <button type="button" onClick={() => setTplOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={tplBusy}
-                  className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+                  className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
                 >
                   {tplBusy ? 'جاري الحفظ...' : 'حفظ القالب'}
                 </button>
@@ -812,21 +812,21 @@ export function PackagesView({ onOpenPatient }: Props) {
 
       {/* Modal: Assign Package */}
       {assignOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تفعيل باقة لمريض</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تفعيل باقة لمريض</h3>
               <button type="button" onClick={() => setAssignOpen(false)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleAssign} className="mt-4 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">المريض</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">المريض</label>
                 <select
                   value={assignForm.patientId}
                   onChange={(e) => setAssignForm({ ...assignForm, patientId: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   <option value="">اختر المريض</option>
                   {(branchPatients.length > 0 ? branchPatients : activePatients).map((p) => (
@@ -837,11 +837,11 @@ export function PackagesView({ onOpenPatient }: Props) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">قالب الباقة</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">قالب الباقة</label>
                 <select
                   value={assignForm.templateId}
                   onChange={(e) => setAssignForm({ ...assignForm, templateId: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   <option value="">اختر الباقة</option>
                   {activeTemplates.map((t) => (
@@ -852,36 +852,36 @@ export function PackagesView({ onOpenPatient }: Props) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">تاريخ البدء</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">تاريخ البدء</label>
                 <input
                   type="date"
                   value={assignForm.startDate}
                   onChange={(e) => setAssignForm({ ...assignForm, startDate: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">ملاحظات</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">ملاحظات</label>
                 <input
                   value={assignForm.notes}
                   onChange={(e) => setAssignForm({ ...assignForm, notes: e.target.value })}
                   placeholder="ملاحظة اختيارية"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                 />
               </div>
-              <div className="flex items-start gap-2 rounded-lg bg-[#FAFBFC] border border-[#EDF1F5] p-2.5 text-[11px] text-[#5C6B82]">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1F7A70]" />
+              <div className="flex items-start gap-2 rosa-leaf-sm bg-[#F8F9F4] border border-[#EDF1F5] p-2.5 text-[11px] text-[#4E615C]">
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0B3F3A]" />
                 <span>تُربط الفواتير والأقساط والخزنة بهذا التفعيل في الجزء (ج) القادم.</span>
               </div>
               {assignError && <p className="text-xs text-[#B42318]">{assignError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setAssignOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setAssignOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={assignBusy}
-                  className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+                  className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
                 >
                   {assignBusy ? 'جاري التفعيل...' : 'تفعيل الباقة'}
                 </button>
@@ -893,30 +893,30 @@ export function PackagesView({ onOpenPatient }: Props) {
 
       {/* Modal: Freeze Package */}
       {freezeTargetId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تجميد الباقة مؤقتاً</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تجميد الباقة مؤقتاً</h3>
               <button type="button" onClick={() => setFreezeTargetId(null)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleFreeze} className="mt-4 space-y-3">
-              <p className="text-xs text-[#5C6B82]">
+              <p className="text-xs text-[#4E615C]">
                 يُمنع خصم الجلسات أثناء التجميد، وعند إلغائه يُمدّد تاريخ الانتهاء تلقائياً بعدد أيام التجميد.
               </p>
               <input
                 value={freezeReason}
                 onChange={(e) => setFreezeReason(e.target.value)}
                 placeholder="سبب التجميد (مثال: سفر المريض)"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {freezeError && <p className="text-xs text-[#B42318]">{freezeError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setFreezeTargetId(null)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setFreezeTargetId(null)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
-                <button type="submit" className="rounded-lg bg-[#22304A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
                   تأكيد التجميد
                 </button>
               </div>
@@ -927,22 +927,22 @@ export function PackagesView({ onOpenPatient }: Props) {
 
       {/* Modal: Transfer Branch */}
       {transferTargetId && transferPkg && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">نقل باقة بين الفروع</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">نقل باقة بين الفروع</h3>
               <button type="button" onClick={() => setTransferTargetId(null)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleTransfer} className="mt-4 space-y-3">
-              <p className="text-xs text-[#5C6B82]">
-                الفرع الحالي: <strong className="text-[#22304A]">{branchName(transferPkg.branchId)}</strong>
+              <p className="text-xs text-[#4E615C]">
+                الفرع الحالي: <strong className="text-[#0B3F3A]">{branchName(transferPkg.branchId)}</strong>
               </p>
               <select
                 value={transferBranchId}
                 onChange={(e) => setTransferBranchId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
               >
                 <option value="">اختر الفرع الجديد</option>
                 {branches
@@ -957,14 +957,14 @@ export function PackagesView({ onOpenPatient }: Props) {
                 value={transferReason}
                 onChange={(e) => setTransferReason(e.target.value)}
                 placeholder="سبب النقل (مثال: انتقال سكن المريض)"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {transferError && <p className="text-xs text-[#B42318]">{transferError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setTransferTargetId(null)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setTransferTargetId(null)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
                   تأكيد النقل
                 </button>
               </div>

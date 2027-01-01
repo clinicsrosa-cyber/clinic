@@ -59,7 +59,7 @@ const MOV_LABEL: Record<StockMovementType, string> = {
   damage: 'تالف',
 };
 
-export function InventoryView() {
+export function InventoryView({ initialTab = 'items' }: { initialTab?: InvTab } = {}) {
   const {
     session,
     activeBranchId,
@@ -88,7 +88,7 @@ export function InventoryView() {
     showToast,
   } = useItqan();
 
-  const [tab, setTab] = useState<InvTab>('items');
+  const [tab, setTab] = useState<InvTab>(initialTab);
   const today = todayYmd();
   const canManage = session ? getRoleMeta(session.role).canAccessInventory : false;
 
@@ -419,8 +419,8 @@ export function InventoryView() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#22304A]">إدارة المخازن وسلسلة التبريد</h1>
-          <p className="mt-0.5 text-xs text-[#5C6B82]">
+          <h1 className="text-xl font-bold text-[#0B3F3A]">إدارة المخازن وسلسلة التبريد</h1>
+          <p className="mt-0.5 text-xs text-[#4E615C]">
             {activeBranchName} · تتبع التشغيلات، الصلاحية، المبردات، الخصم التلقائي، المشتريات، والتحويلات.
           </p>
         </div>
@@ -432,7 +432,7 @@ export function InventoryView() {
                 setItemForm((f) => ({ ...f, branchId: 'all' }));
                 setItemModal(true);
               }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E5EAF0] bg-white px-3 text-xs font-medium text-[#22304A] hover:bg-[#F5F7FA] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-xs font-medium text-[#0B3F3A] hover:bg-[#F5F7FA] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               صنف جديد
@@ -443,7 +443,7 @@ export function InventoryView() {
                 setBatchForm((f) => ({ ...f, itemId: visibleItems[0]?.id || '' }));
                 setBatchModal(true);
               }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 text-xs font-medium text-white hover:bg-[#19655D] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3.5 text-xs font-medium text-white hover:bg-[#19655D] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               إضافة تشغيلة
@@ -454,31 +454,31 @@ export function InventoryView() {
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-[#E5EAF0] bg-white p-4">
-          <div className="text-xs text-[#5C6B82]">أصناف مسجلة</div>
-          <div className="mt-1 text-2xl font-bold text-[#22304A] tabular-nums">{visibleItems.length}</div>
+        <div className="rosa-leaf-card border border-[#E2E7DC] bg-white p-4">
+          <div className="text-xs text-[#4E615C]">أصناف مسجلة</div>
+          <div className="mt-1 text-2xl font-bold text-[#0B3F3A] tabular-nums">{visibleItems.length}</div>
         </div>
-        <div className={`rounded-xl border p-4 ${lowAlerts.length > 0 ? 'border-[#F2DFC4] bg-[#FFFBF5]' : 'border-[#E5EAF0] bg-white'}`}>
+        <div className={`rosa-leaf-card border p-4 ${lowAlerts.length > 0 ? 'border-[#F2DFC4] bg-[#FFFBF5]' : 'border-[#E2E7DC] bg-white'}`}>
           <div className="flex items-center gap-1.5 text-xs text-[#8F492C]">
             {lowAlerts.length > 0 && <AlertTriangle className="h-3.5 w-3.5" />}
             تنبيهات حد أدنى
           </div>
           <div className="mt-1 text-2xl font-bold text-[#8F492C] tabular-nums">{lowAlerts.length}</div>
         </div>
-        <div className={`rounded-xl border p-4 ${expiringSoonCount > 0 ? 'border-[#F2DFC4] bg-[#FFFBF5]' : 'border-[#E5EAF0] bg-white'}`}>
-          <div className="text-xs text-[#5C6B82]">تنتهي خلال 30 يوماً</div>
-          <div className="mt-1 text-2xl font-bold text-[#22304A] tabular-nums">{expiringSoonCount}</div>
+        <div className={`rosa-leaf-card border p-4 ${expiringSoonCount > 0 ? 'border-[#F2DFC4] bg-[#FFFBF5]' : 'border-[#E2E7DC] bg-white'}`}>
+          <div className="text-xs text-[#4E615C]">تنتهي خلال 30 يوماً</div>
+          <div className="mt-1 text-2xl font-bold text-[#0B3F3A] tabular-nums">{expiringSoonCount}</div>
         </div>
-        <div className={`rounded-xl border p-4 ${outOfRangeLogsCount > 0 ? 'border-[#F2C9C5] bg-[#FDF3F2]' : 'border-[#E5EAF0] bg-white'}`}>
-          <div className="text-xs text-[#5C6B82]">إنذارات حرارة مبرد</div>
-          <div className={`mt-1 text-2xl font-bold tabular-nums ${outOfRangeLogsCount > 0 ? 'text-[#912018]' : 'text-[#1F7A70]'}`}>
+        <div className={`rosa-leaf-card border p-4 ${outOfRangeLogsCount > 0 ? 'border-[#F2C9C5] bg-[#FDF3F2]' : 'border-[#E2E7DC] bg-white'}`}>
+          <div className="text-xs text-[#4E615C]">إنذارات حرارة مبرد</div>
+          <div className={`mt-1 text-2xl font-bold tabular-nums ${outOfRangeLogsCount > 0 ? 'text-[#912018]' : 'text-[#0B3F3A]'}`}>
             {outOfRangeLogsCount}
           </div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-[#E5EAF0]">
+      <div className="flex gap-1 overflow-x-auto border-b border-[#E2E7DC]">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.key;
@@ -489,8 +489,8 @@ export function InventoryView() {
               onClick={() => setTab(t.key)}
               className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 active
-                  ? 'border-[#1F7A70] text-[#1F7A70]'
-                  : 'border-transparent text-[#5C6B82] hover:text-[#22304A]'
+                  ? 'border-[#0B3F3A] text-[#0B3F3A]'
+                  : 'border-transparent text-[#4E615C] hover:text-[#0B3F3A]'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -516,9 +516,9 @@ export function InventoryView() {
             </div>
           )}
 
-          <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+          <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
             <table className="w-full text-right text-xs">
-              <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+              <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                 <tr>
                   <th className="px-4 py-3 font-medium">الكود</th>
                   <th className="px-4 py-3 font-medium">الصنف</th>
@@ -535,21 +535,21 @@ export function InventoryView() {
                   const usable = computeUsableStock(item.id, activeBranchId, stockBatches, today);
                   const low = usable <= item.minStockLevel;
                   return (
-                    <tr key={item.id} className="hover:bg-[#FAFBFC]">
-                      <td className="px-4 py-3 font-mono text-[11px] text-[#5C6B82]">{item.sku}</td>
-                      <td className="px-4 py-3 font-medium text-[#22304A]">{item.name}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">{CATEGORY_LABEL[item.category]}</td>
-                      <td className={`px-4 py-3 font-semibold tabular-nums ${low ? 'text-[#912018]' : 'text-[#1F7A70]'}`}>
+                    <tr key={item.id} className="hover:bg-[#F8F9F4]">
+                      <td className="px-4 py-3 font-mono text-[11px] text-[#4E615C]">{item.sku}</td>
+                      <td className="px-4 py-3 font-medium text-[#0B3F3A]">{item.name}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">{CATEGORY_LABEL[item.category]}</td>
+                      <td className={`px-4 py-3 font-semibold tabular-nums ${low ? 'text-[#912018]' : 'text-[#0B3F3A]'}`}>
                         {usable} {item.unit}
                       </td>
-                      <td className="px-4 py-3 text-[#5C6B82] tabular-nums">{item.minStockLevel}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">
+                      <td className="px-4 py-3 text-[#4E615C] tabular-nums">{item.minStockLevel}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">
                         {item.autoDeductPerSession && item.linkedServiceCategory
                           ? `${item.autoDeductPerSession} لكل جلسة ${item.linkedServiceCategory === 'devices' ? 'أجهزة' : item.linkedServiceCategory === 'physio' ? 'علاج طبيعي' : 'تغذية'}`
                           : '—'}
                       </td>
-                      <td className="px-4 py-3 text-[#22304A] tabular-nums">{formatEgp(item.unitCostPiasters)}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">
+                      <td className="px-4 py-3 text-[#0B3F3A] tabular-nums">{formatEgp(item.unitCostPiasters)}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">
                         {item.requiresColdChain ? (
                           <span className="inline-flex items-center gap-1 text-[#0D5B66]">
                             <Snowflake className="h-3 w-3" />
@@ -577,9 +577,9 @@ export function InventoryView() {
 
       {/* Tab 2: Batches & Expiry */}
       {tab === 'batches' && (
-        <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+        <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
           <table className="w-full text-right text-xs">
-            <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+            <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
               <tr>
                 <th className="px-4 py-3 font-medium">الصنف</th>
                 <th className="px-4 py-3 font-medium">رقم التشغيلة</th>
@@ -596,24 +596,24 @@ export function InventoryView() {
                 const remDays = daysUntilExpiry(b.expiryDate, today);
                 const soon = !expired && remDays !== null && remDays <= 30;
                 return (
-                  <tr key={b.id} className={expired || b.quarantined ? 'bg-[#FDF3F2]/50' : 'hover:bg-[#FAFBFC]'}>
-                    <td className="px-4 py-3 font-medium text-[#22304A]">{b.itemName}</td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-[#5C6B82]">{b.batchNumber}</td>
-                    <td className={`px-4 py-3 tabular-nums ${expired ? 'font-semibold text-[#912018]' : soon ? 'font-semibold text-[#8F492C]' : 'text-[#5C6B82]'}`}>
+                  <tr key={b.id} className={expired || b.quarantined ? 'bg-[#FDF3F2]/50' : 'hover:bg-[#F8F9F4]'}>
+                    <td className="px-4 py-3 font-medium text-[#0B3F3A]">{b.itemName}</td>
+                    <td className="px-4 py-3 font-mono text-[11px] text-[#4E615C]">{b.batchNumber}</td>
+                    <td className={`px-4 py-3 tabular-nums ${expired ? 'font-semibold text-[#912018]' : soon ? 'font-semibold text-[#8F492C]' : 'text-[#4E615C]'}`}>
                       {b.expiryDate}
                       {expired ? ' (منتهي)' : soon ? ` (${remDays} يوم)` : ''}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-[#22304A] tabular-nums">
+                    <td className="px-4 py-3 font-semibold text-[#0B3F3A] tabular-nums">
                       {b.quantity} / {b.initialQuantity}
                     </td>
-                    <td className="px-4 py-3 text-[#5C6B82]">{b.storageLocation}</td>
+                    <td className="px-4 py-3 text-[#4E615C]">{b.storageLocation}</td>
                     <td className="px-4 py-3">
                       {expired ? (
                         <span className="text-[#912018] font-medium">منتهية — محظورة</span>
                       ) : b.quarantined ? (
                         <span className="text-[#912018] font-medium">معزولة</span>
                       ) : (
-                        <span className="text-[#1F7A70] font-medium">صالحة</span>
+                        <span className="text-[#0B3F3A] font-medium">صالحة</span>
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -629,7 +629,7 @@ export function InventoryView() {
                                 reason: expired ? 'إعدام تشغيلة منتهية الصلاحية' : '',
                               });
                             }}
-                            className="text-[#1F7A70] hover:underline font-medium cursor-pointer"
+                            className="text-[#0B3F3A] hover:underline font-medium cursor-pointer"
                           >
                             {expired || b.quarantined ? 'إعدام' : 'صرف'}
                           </button>
@@ -670,22 +670,22 @@ export function InventoryView() {
       {tab === 'cold' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-[#5C6B82]">
+            <p className="text-xs text-[#4E615C]">
               سجل درجات حرارة المبردات غير قابل للتعديل أو الحذف (نطاق الأمان القياسي: 2–8°C).
             </p>
             <button
               type="button"
               onClick={() => setFridgeModal(true)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 text-xs font-medium text-white cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3.5 text-xs font-medium text-white cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               تسجيل قراءة
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+          <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
             <table className="w-full text-right text-xs">
-              <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+              <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                 <tr>
                   <th className="px-4 py-3 font-medium">الثلاجة</th>
                   <th className="px-4 py-3 font-medium">التاريخ والوقت</th>
@@ -698,22 +698,22 @@ export function InventoryView() {
               </thead>
               <tbody className="divide-y divide-[#EDF1F5]">
                 {branchFridgeLogs.map((l) => (
-                  <tr key={l.id} className={l.isOutOfRange ? 'bg-[#FDF3F2]/60' : 'hover:bg-[#FAFBFC]'}>
-                    <td className="px-4 py-3 font-medium text-[#22304A]">{l.fridgeName}</td>
-                    <td className="px-4 py-3 text-[#5C6B82] tabular-nums">{l.logDate} · {l.logTime}</td>
-                    <td className={`px-4 py-3 font-bold tabular-nums ${l.isOutOfRange ? 'text-[#912018]' : 'text-[#1F7A70]'}`}>
+                  <tr key={l.id} className={l.isOutOfRange ? 'bg-[#FDF3F2]/60' : 'hover:bg-[#F8F9F4]'}>
+                    <td className="px-4 py-3 font-medium text-[#0B3F3A]">{l.fridgeName}</td>
+                    <td className="px-4 py-3 text-[#4E615C] tabular-nums">{l.logDate} · {l.logTime}</td>
+                    <td className={`px-4 py-3 font-bold tabular-nums ${l.isOutOfRange ? 'text-[#912018]' : 'text-[#0B3F3A]'}`}>
                       {l.tempC}°C
                     </td>
-                    <td className="px-4 py-3 text-[#5C6B82] tabular-nums">{l.minTempC}–{l.maxTempC}°C</td>
+                    <td className="px-4 py-3 text-[#4E615C] tabular-nums">{l.minTempC}–{l.maxTempC}°C</td>
                     <td className="px-4 py-3 font-medium">
                       {l.isOutOfRange ? (
                         <span className="text-[#912018]">خارج النطاق!</span>
                       ) : (
-                        <span className="text-[#1F7A70]">طبيعي</span>
+                        <span className="text-[#0B3F3A]">طبيعي</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-[#5C6B82]">{l.actionTaken || '—'}</td>
-                    <td className="px-4 py-3 text-[#5C6B82]">{l.recordedByName}</td>
+                    <td className="px-4 py-3 text-[#4E615C]">{l.actionTaken || '—'}</td>
+                    <td className="px-4 py-3 text-[#4E615C]">{l.recordedByName}</td>
                   </tr>
                 ))}
                 {branchFridgeLogs.length === 0 && (
@@ -732,8 +732,8 @@ export function InventoryView() {
       {/* Tab 4: Movements Ledger */}
       {tab === 'movements' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5EAF0] bg-white p-3.5 text-xs">
-            <span className="text-[#5C6B82]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rosa-leaf-card border border-[#E2E7DC] bg-white p-3.5 text-xs">
+            <span className="text-[#4E615C]">
               دفتر حركة المخزن غير قابل للتعديل أو الحذف. الخصم التلقائي يستخدم FEFO (الأقرب انتهاءً أولاً) ومعرّفاً حتمياً يمنع التكرار.
             </span>
             {canManage && (
@@ -749,16 +749,16 @@ export function InventoryView() {
                     if (cnt === 0) showToast('لا توجد أصناف مرتبطة أو رصيد متاح للخصم التلقائي.', 'info');
                   });
                 }}
-                className="rounded-lg border border-[#CFE5E1] bg-[#EBF4F3] px-3 py-1.5 text-xs font-medium text-[#1F7A70] cursor-pointer"
+                className="rosa-leaf-sm border border-[#C6D9D3] bg-[#E7F0EC] px-3 py-1.5 text-xs font-medium text-[#0B3F3A] cursor-pointer"
               >
                 تجربة خصم تلقائي لجلسة أجهزة
               </button>
             )}
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+          <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
             <table className="w-full text-right text-xs">
-              <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+              <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                 <tr>
                   <th className="px-4 py-3 font-medium">التاريخ</th>
                   <th className="px-4 py-3 font-medium">النوع</th>
@@ -771,16 +771,16 @@ export function InventoryView() {
               </thead>
               <tbody className="divide-y divide-[#EDF1F5]">
                 {branchMovements.map((m) => (
-                  <tr key={m.id} className="hover:bg-[#FAFBFC]">
-                    <td className="px-4 py-3 text-[#5C6B82] tabular-nums">{m.movementDate}</td>
-                    <td className="px-4 py-3 font-medium text-[#22304A]">{MOV_LABEL[m.movementType]}</td>
-                    <td className="px-4 py-3 text-[#22304A]">{m.itemName}</td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-[#5C6B82]">{m.batchNumber}</td>
-                    <td className={`px-4 py-3 font-bold tabular-nums ${m.qtyDelta > 0 ? 'text-[#1F7A70]' : 'text-[#912018]'}`}>
+                  <tr key={m.id} className="hover:bg-[#F8F9F4]">
+                    <td className="px-4 py-3 text-[#4E615C] tabular-nums">{m.movementDate}</td>
+                    <td className="px-4 py-3 font-medium text-[#0B3F3A]">{MOV_LABEL[m.movementType]}</td>
+                    <td className="px-4 py-3 text-[#0B3F3A]">{m.itemName}</td>
+                    <td className="px-4 py-3 font-mono text-[11px] text-[#4E615C]">{m.batchNumber}</td>
+                    <td className={`px-4 py-3 font-bold tabular-nums ${m.qtyDelta > 0 ? 'text-[#0B3F3A]' : 'text-[#912018]'}`}>
                       {m.qtyDelta > 0 ? `+${m.qtyDelta}` : m.qtyDelta}
                     </td>
-                    <td className="px-4 py-3 text-[#5C6B82]">{m.reason}</td>
-                    <td className="px-4 py-3 text-[#5C6B82]">{m.performedByName}</td>
+                    <td className="px-4 py-3 text-[#4E615C]">{m.reason}</td>
+                    <td className="px-4 py-3 text-[#4E615C]">{m.performedByName}</td>
                   </tr>
                 ))}
                 {branchMovements.length === 0 && (
@@ -801,7 +801,7 @@ export function InventoryView() {
         <div className="space-y-6">
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#22304A]">أوامر الشراء</h2>
+              <h2 className="text-sm font-semibold text-[#0B3F3A]">أوامر الشراء</h2>
               <button
                 type="button"
                 onClick={() => {
@@ -812,15 +812,15 @@ export function InventoryView() {
                   }));
                   setPoModal(true);
                 }}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3 text-xs font-medium text-white cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3 text-xs font-medium text-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 أمر شراء جديد
               </button>
             </div>
-            <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+            <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
               <table className="w-full text-right text-xs">
-                <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+                <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                   <tr>
                     <th className="px-4 py-3 font-medium">الرقم</th>
                     <th className="px-4 py-3 font-medium">المورد</th>
@@ -832,12 +832,12 @@ export function InventoryView() {
                 </thead>
                 <tbody className="divide-y divide-[#EDF1F5]">
                   {branchPurchases.map((po) => (
-                    <tr key={po.id} className="hover:bg-[#FAFBFC]">
-                      <td className="px-4 py-3 font-mono text-[11px] font-semibold text-[#22304A]">{po.poNumber}</td>
-                      <td className="px-4 py-3 text-[#22304A]">{po.supplierName}</td>
-                      <td className="px-4 py-3 text-[#5C6B82] tabular-nums">{po.orderDate}</td>
-                      <td className="px-4 py-3 font-semibold text-[#22304A] tabular-nums">{formatEgp(po.totalPiasters)}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">
+                    <tr key={po.id} className="hover:bg-[#F8F9F4]">
+                      <td className="px-4 py-3 font-mono text-[11px] font-semibold text-[#0B3F3A]">{po.poNumber}</td>
+                      <td className="px-4 py-3 text-[#0B3F3A]">{po.supplierName}</td>
+                      <td className="px-4 py-3 text-[#4E615C] tabular-nums">{po.orderDate}</td>
+                      <td className="px-4 py-3 font-semibold text-[#0B3F3A] tabular-nums">{formatEgp(po.totalPiasters)}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">
                         {po.status === 'received' ? 'مستلم بالمخزن' : po.status === 'ordered' ? 'قيد التوريد' : po.status}
                       </td>
                       <td className="px-4 py-3">
@@ -845,7 +845,7 @@ export function InventoryView() {
                           <button
                             type="button"
                             onClick={() => void receivePurchaseOrder(po.id, today)}
-                            className="font-semibold text-[#1F7A70] hover:underline cursor-pointer"
+                            className="font-semibold text-[#0B3F3A] hover:underline cursor-pointer"
                           >
                             تأكيد الاستلام
                           </button>
@@ -862,19 +862,19 @@ export function InventoryView() {
 
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#22304A]">الموردون</h2>
+              <h2 className="text-sm font-semibold text-[#0B3F3A]">الموردون</h2>
               <button
                 type="button"
                 onClick={() => setSupplierModal(true)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E5EAF0] bg-white px-3 text-xs font-medium text-[#22304A] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-xs font-medium text-[#0B3F3A] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 إضافة مورد
               </button>
             </div>
-            <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+            <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
               <table className="w-full text-right text-xs">
-                <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+                <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                   <tr>
                     <th className="px-4 py-3 font-medium">المورد</th>
                     <th className="px-4 py-3 font-medium">مسؤول التواصل</th>
@@ -885,12 +885,12 @@ export function InventoryView() {
                 </thead>
                 <tbody className="divide-y divide-[#EDF1F5]">
                   {suppliers.map((s) => (
-                    <tr key={s.id} className="hover:bg-[#FAFBFC]">
-                      <td className="px-4 py-3 font-medium text-[#22304A]">{s.name}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">{s.contactName || '—'}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]" dir="ltr">{s.phone}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">{s.paymentTerms || '—'}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">{s.suppliedCategories || '—'}</td>
+                    <tr key={s.id} className="hover:bg-[#F8F9F4]">
+                      <td className="px-4 py-3 font-medium text-[#0B3F3A]">{s.name}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">{s.contactName || '—'}</td>
+                      <td className="px-4 py-3 text-[#4E615C]" dir="ltr">{s.phone}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">{s.paymentTerms || '—'}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">{s.suppliedCategories || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -905,7 +905,7 @@ export function InventoryView() {
         <div className="space-y-6">
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#22304A]">التحويلات بين الفروع</h2>
+              <h2 className="text-sm font-semibold text-[#0B3F3A]">التحويلات بين الفروع</h2>
               <button
                 type="button"
                 onClick={() => {
@@ -919,15 +919,15 @@ export function InventoryView() {
                   });
                   setTransferModal(true);
                 }}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3 text-xs font-medium text-white cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3 text-xs font-medium text-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 تحويل بين فروع
               </button>
             </div>
-            <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+            <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
               <table className="w-full text-right text-xs">
-                <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+                <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                   <tr>
                     <th className="px-4 py-3 font-medium">من</th>
                     <th className="px-4 py-3 font-medium">إلى</th>
@@ -939,14 +939,14 @@ export function InventoryView() {
                 </thead>
                 <tbody className="divide-y divide-[#EDF1F5]">
                   {branchTransfers.map((tr) => (
-                    <tr key={tr.id} className="hover:bg-[#FAFBFC]">
-                      <td className="px-4 py-3 text-[#22304A]">{tr.fromBranchName}</td>
-                      <td className="px-4 py-3 text-[#22304A]">{tr.toBranchName}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">
+                    <tr key={tr.id} className="hover:bg-[#F8F9F4]">
+                      <td className="px-4 py-3 text-[#0B3F3A]">{tr.fromBranchName}</td>
+                      <td className="px-4 py-3 text-[#0B3F3A]">{tr.toBranchName}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">
                         {tr.itemName} <span className="font-mono text-[11px]">({tr.batchNumber})</span>
                       </td>
-                      <td className="px-4 py-3 font-semibold tabular-nums text-[#22304A]">{tr.quantity}</td>
-                      <td className="px-4 py-3 text-[#5C6B82]">
+                      <td className="px-4 py-3 font-semibold tabular-nums text-[#0B3F3A]">{tr.quantity}</td>
+                      <td className="px-4 py-3 text-[#4E615C]">
                         {tr.status === 'received' ? 'تم الاستلام' : tr.status === 'in_transit' ? 'في الطريق' : tr.status}
                       </td>
                       <td className="px-4 py-3">
@@ -954,7 +954,7 @@ export function InventoryView() {
                           <button
                             type="button"
                             onClick={() => void receiveStockTransfer(tr.id)}
-                            className="font-semibold text-[#1F7A70] hover:underline cursor-pointer"
+                            className="font-semibold text-[#0B3F3A] hover:underline cursor-pointer"
                           >
                             استلام التحويل
                           </button>
@@ -978,7 +978,7 @@ export function InventoryView() {
 
           <section className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#22304A]">الجرد الفعلي وتسويات الرصيد</h2>
+              <h2 className="text-sm font-semibold text-[#0B3F3A]">الجرد الفعلي وتسويات الرصيد</h2>
               <button
                 type="button"
                 onClick={() => {
@@ -990,15 +990,15 @@ export function InventoryView() {
                   });
                   setCountModal(true);
                 }}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E5EAF0] bg-white px-3 text-xs font-medium text-[#22304A] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-xs font-medium text-[#0B3F3A] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 تسجيل جرد
               </button>
             </div>
-            <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+            <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
               <table className="w-full text-right text-xs">
-                <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+                <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                   <tr>
                     <th className="px-4 py-3 font-medium">التاريخ</th>
                     <th className="px-4 py-3 font-medium">الصنف والتشغيلة</th>
@@ -1011,17 +1011,17 @@ export function InventoryView() {
                 </thead>
                 <tbody className="divide-y divide-[#EDF1F5]">
                   {branchCounts.map((c) => (
-                    <tr key={c.id} className="hover:bg-[#FAFBFC]">
-                      <td className="px-4 py-3 text-[#5C6B82] tabular-nums">{c.countDate}</td>
-                      <td className="px-4 py-3 text-[#22304A]">
-                        {c.itemName} <span className="font-mono text-[11px] text-[#5C6B82]">({c.batchNumber})</span>
+                    <tr key={c.id} className="hover:bg-[#F8F9F4]">
+                      <td className="px-4 py-3 text-[#4E615C] tabular-nums">{c.countDate}</td>
+                      <td className="px-4 py-3 text-[#0B3F3A]">
+                        {c.itemName} <span className="font-mono text-[11px] text-[#4E615C]">({c.batchNumber})</span>
                       </td>
-                      <td className="px-4 py-3 tabular-nums text-[#5C6B82]">{c.systemQty}</td>
-                      <td className="px-4 py-3 font-semibold tabular-nums text-[#22304A]">{c.countedQty}</td>
-                      <td className={`px-4 py-3 font-bold tabular-nums ${c.varianceQty === 0 ? 'text-[#1F7A70]' : 'text-[#912018]'}`}>
+                      <td className="px-4 py-3 tabular-nums text-[#4E615C]">{c.systemQty}</td>
+                      <td className="px-4 py-3 font-semibold tabular-nums text-[#0B3F3A]">{c.countedQty}</td>
+                      <td className={`px-4 py-3 font-bold tabular-nums ${c.varianceQty === 0 ? 'text-[#0B3F3A]' : 'text-[#912018]'}`}>
                         {c.varianceQty > 0 ? `+${c.varianceQty}` : c.varianceQty}
                       </td>
-                      <td className="px-4 py-3 text-[#5C6B82]">
+                      <td className="px-4 py-3 text-[#4E615C]">
                         {c.status === 'approved' ? 'معتمد' : 'مسودة'}
                       </td>
                       <td className="px-4 py-3">
@@ -1029,7 +1029,7 @@ export function InventoryView() {
                           <button
                             type="button"
                             onClick={() => void approveStockCount(c.id)}
-                            className="font-semibold text-[#1F7A70] hover:underline cursor-pointer"
+                            className="font-semibold text-[#0B3F3A] hover:underline cursor-pointer"
                           >
                             اعتماد وتسوية
                           </button>
@@ -1089,11 +1089,11 @@ export function InventoryView() {
                 <input type="number" min={0} value={itemForm.autoDeductPerSession} onChange={(e) => setItemForm({ ...itemForm, autoDeductPerSession: Number(e.target.value) })} className={inputCls} />
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-[#22304A]">
+            <label className="flex items-center gap-2 text-[#0B3F3A]">
               <input type="checkbox" checked={itemForm.requiresColdChain} onChange={(e) => setItemForm({ ...itemForm, requiresColdChain: e.target.checked })} />
               يتطلب حفظاً مبرداً (2–8°C)
             </label>
-            <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">حفظ الصنف</button>
+            <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">حفظ الصنف</button>
           </form>
         </ModalShell>
       )}
@@ -1130,7 +1130,7 @@ export function InventoryView() {
                 <input value={batchForm.supplierName} onChange={(e) => setBatchForm({ ...batchForm, supplierName: e.target.value })} className={inputCls} />
               </Field>
             </div>
-            <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">حفظ التشغيلة</button>
+            <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">حفظ التشغيلة</button>
           </form>
         </ModalShell>
       )}
@@ -1138,7 +1138,7 @@ export function InventoryView() {
       {selectedBatchForDispense && (
         <ModalShell title={`صرف / إعدام: ${selectedBatchForDispense.batchNumber}`} onClose={() => setDispenseBatchId(null)}>
           <form onSubmit={submitDispense} className="space-y-3 text-xs">
-            <div className="rounded-lg bg-[#FAFBFC] p-3 text-[#5C6B82]">
+            <div className="rosa-leaf-sm bg-[#F8F9F4] p-3 text-[#4E615C]">
               {selectedBatchForDispense.itemName} · المتاح: <strong>{selectedBatchForDispense.quantity}</strong> · الصلاحية: {selectedBatchForDispense.expiryDate}
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -1156,7 +1156,7 @@ export function InventoryView() {
             <Field label="السبب">
               <input required value={dispenseForm.reason} onChange={(e) => setDispenseForm({ ...dispenseForm, reason: e.target.value })} className={inputCls} />
             </Field>
-            <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">تأكيد التنفيذ</button>
+            <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">تأكيد التنفيذ</button>
           </form>
         </ModalShell>
       )}
@@ -1189,7 +1189,7 @@ export function InventoryView() {
             <Field label="الإجراء المتخذ / ملاحظات">
               <input value={fridgeForm.actionTaken} onChange={(e) => setFridgeForm({ ...fridgeForm, actionTaken: e.target.value })} className={inputCls} />
             </Field>
-            <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">حفظ القراءة</button>
+            <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">حفظ القراءة</button>
           </form>
         </ModalShell>
       )}
@@ -1216,7 +1216,7 @@ export function InventoryView() {
                 <input value={supplierForm.suppliedCategories} onChange={(e) => setSupplierForm({ ...supplierForm, suppliedCategories: e.target.value })} className={inputCls} />
               </Field>
             </div>
-            <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">حفظ المورد</button>
+            <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">حفظ المورد</button>
           </form>
         </ModalShell>
       )}
@@ -1250,7 +1250,7 @@ export function InventoryView() {
                 <input type="date" required value={poForm.expiryDate} onChange={(e) => setPoForm({ ...poForm, expiryDate: e.target.value })} className={inputCls} />
               </Field>
             </div>
-            <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">إنشاء أمر الشراء</button>
+            <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">إنشاء أمر الشراء</button>
           </form>
         </ModalShell>
       )}
@@ -1284,7 +1284,7 @@ export function InventoryView() {
             <Field label="ملاحظات">
               <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} className={inputCls} />
             </Field>
-            <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">إرسال التحويل</button>
+            <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">إرسال التحويل</button>
           </form>
         </ModalShell>
       )}
@@ -1320,7 +1320,7 @@ export function InventoryView() {
             <Field label="سبب التسوية / ملاحظة الجرد">
               <input required value={countForm.reason} onChange={(e) => setCountForm({ ...countForm, reason: e.target.value })} className={inputCls} />
             </Field>
-            <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">حفظ مسودة الجرد</button>
+            <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">حفظ مسودة الجرد</button>
           </form>
         </ModalShell>
       )}
@@ -1329,12 +1329,12 @@ export function InventoryView() {
 }
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-[#E5EAF0] bg-white px-3 text-xs text-[#22304A] focus:border-[#1F7A70] focus:outline-none';
+  'min-h-[44px] w-full rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-xs text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="font-medium text-[#5C6B82]">{label}</span>
+      <span className="font-medium text-[#4E615C]">{label}</span>
       {children}
     </label>
   );
@@ -1350,14 +1350,14 @@ function ModalShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/45 p-4 backdrop-blur-[2px]" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/45 p-4 backdrop-blur-[2px]" onClick={onClose}>
       <div
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-[#E5EAF0] bg-white p-5 shadow-xl"
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rosa-leaf-card border border-[#E2E7DC] bg-white p-5 shadow-sm"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-[#22304A]">{title}</h3>
-          <button type="button" onClick={onClose} className="text-[#8896AA] hover:text-[#22304A] cursor-pointer" aria-label="إغلاق">
+          <h3 className="text-sm font-bold text-[#0B3F3A]">{title}</h3>
+          <button type="button" onClick={onClose} className="text-[#8896AA] hover:text-[#0B3F3A] cursor-pointer" aria-label="إغلاق">
             <X className="h-4 w-4" />
           </button>
         </div>

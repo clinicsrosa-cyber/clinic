@@ -1,36 +1,18 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LayoutGrid,
-  CalendarDays,
-  Users,
-  Building2,
-  UserCog,
-  ClipboardList,
-  Settings,
   Search,
   LogOut,
   WifiOff,
   X,
-  QrCode,
-  UserPlus,
-  Clock,
-  MoreHorizontal,
-  Package,
-  Receipt,
-  Wallet,
-  BadgePercent,
-  Boxes,
-  Wrench,
   Bell,
-  FileBarChart2,
-  Stethoscope,
 } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useItqan } from '../context/ItqanContext';
 import { getRoleMeta } from '../lib/rbac';
 import { formatEgyptPhoneDisplay, normalizeArabicName } from '../lib/money';
 import { useIdleLogout } from '../hooks/useIdleLogout';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
-import type { AppView } from '../types/domain';
+import type { AppView, Role } from '../types/domain';
 import { AdminDashboardView } from './AdminDashboardView';
 import { CalendarView } from './CalendarView';
 import { ReceptionCheckInView } from './ReceptionCheckInView';
@@ -50,31 +32,81 @@ import { InventoryView } from './InventoryView';
 import { DevicesMaintenanceView } from './DevicesMaintenanceView';
 import { ServicesView } from './ServicesView';
 import { ReportsView } from './ReportsView';
+import { MembershipCardsView } from './MembershipCardsView';
+import { UserGuideView } from './UserGuideView';
+import { LanguageToggle } from './LanguageToggle';
 import { PWAInstallButton } from './PWAInstallButton';
 import { computeClinicAlerts, type ClinicAlertType } from '../lib/notifications';
 import { todayYmd } from '../lib/seedData';
+import {
+  getTomorrowReminderStatus,
+  TomorrowRemindersModal,
+  WhatsAppIcon,
+} from './TomorrowRemindersModal';
 
 const ROSA_LOGO_SRC = '/rosa-logo.jpg';
 
-function BrandMark({ size = 'md' }: { size?: 'sm' | 'md' }) {
+type NavKey = AppView | 'stocktake';
+
+interface NavEntry {
+  key: NavKey;
+  label: string;
+  shortLabel?: string;
+  group: string;
+}
+
+function getDefaultViewForRole(role: Role): NavKey {
+  if (role === 'system_admin' || role === 'branch_manager') return 'dashboard';
+  if (role === 'inventory') return 'inventory';
+  return 'calendar'; // reception, doctor, specialist
+}
+
+function SidebarBrand() {
+  const { t, lang } = useI18n();
   const [missing, setMissing] = useState(false);
-  const dim = size === 'sm' ? 'h-8 w-8' : 'h-10 w-10';
   return (
-    <div className="flex items-center gap-2.5 shrink-0">
+    <div className="flex items-center gap-3 shrink-0">
       {!missing && (
-        <div className={`${dim} shrink-0 overflow-hidden rounded-full bg-white`}>
+        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full bg-white ring-2 ring-[#B8CD34]">
           <img
             src={ROSA_LOGO_SRC}
-            alt="عيادات روزا"
+            alt={t.meta.appName}
             referrerPolicy="no-referrer"
             onError={() => setMissing(true)}
             className="h-full w-full scale-[1.09] object-cover"
           />
         </div>
       )}
-      <span className="whitespace-nowrap text-base font-extrabold tracking-tight text-[#0B3F3A]">
-        عيادات روزا
-      </span>
+      <div className="leading-tight text-start">
+        {lang === 'ar' ? (
+          <>
+            <div className="text-[17px] font-bold text-white">عيادات</div>
+            <div className="text-[17px] font-bold text-white">روزا</div>
+          </>
+        ) : (
+          <div className="text-base font-bold text-white">Rosa Clinics</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MobileBrandLogo() {
+  const { t } = useI18n();
+  const [missing, setMissing] = useState(false);
+  return (
+    <div className="flex items-center gap-2 shrink-0">
+      {!missing && (
+        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-white ring-[1.5px] ring-[#0B3F3A]/20">
+          <img
+            src={ROSA_LOGO_SRC}
+            alt={t.meta.appName}
+            referrerPolicy="no-referrer"
+            onError={() => setMissing(true)}
+            className="h-full w-full scale-[1.09] object-cover"
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -90,22 +122,38 @@ export function AppShell() {
     attendance,
     stockItems,
     stockBatches,
+    appointments,
+    messageLogs,
     settings,
     toast,
     clearToast,
     logout,
     showToast,
   } = useItqan();
+  const { t, lang, roleLabel } = useI18n();
+  const isEn = lang === 'en';
 
-  const canSeeDashboard =
-    session?.role === 'system_admin' || session?.role === 'branch_manager';
+  const [navKey, setNavKey] = useState<NavKey>(() =>
+    session ? getDefaultViewForRole(session.role) : 'calendar'
+  );
+  const lastRoleRef = useRef<Role | null>(session?.role ?? null);
+  useEffect(() => {
+    if (session && lastRoleRef.current !== session.role) {
+      lastRoleRef.current = session.role;
+      setNavKey(getDefaultViewForRole(session.role));
+    }
+  }, [session]);
 
-  const [view, setView] = useState<AppView>(canSeeDashboard ? 'dashboard' : 'calendar');
+  const view: AppView = navKey === 'stocktake' ? 'inventory' : navKey;
+  const inventoryInitialTab = navKey === 'stocktake' ? 'transfers' : 'items';
+  const setView = (next: NavKey) => setNavKey(next);
+
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [remindersModalOpen, setRemindersModalOpen] = useState(false);
   const [readAlertIds, setReadAlertIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('rosa_read_alerts_v1');
@@ -118,6 +166,20 @@ export function AppShell() {
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const isOnline = useOnlineStatus();
 
+  useEffect(() => {
+    if (!moreOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreOpen]);
+
   const roleMeta = session ? getRoleMeta(session.role) : null;
 
   const { remainingSeconds, resetActivity } = useIdleLogout({
@@ -125,7 +187,7 @@ export function AppShell() {
     timeoutMinutes: settings.idleTimeoutMin || 15,
     warningSeconds: 60,
     onLogout: () => {
-      showToast('تم تسجيل الخروج تلقائياً لحماية البيانات.', 'info');
+      showToast(t.shell.idleLogoutToast, 'info');
       void logout();
     },
   });
@@ -159,12 +221,13 @@ export function AppShell() {
           .slice(0, 5)
       : [];
 
-    const matchedStaff = staff
-      .filter((s) => normalizeArabicName(s.fullName).includes(norm))
-      .slice(0, 3);
+    const matchedStaff =
+      session?.role === 'system_admin' || session?.role === 'branch_manager'
+        ? staff.filter((s) => normalizeArabicName(s.fullName).includes(norm)).slice(0, 3)
+        : [];
 
     return { patients: matchedPatients, staff: matchedStaff };
-  }, [globalSearch, activePatients, staff, roleMeta?.canAccessPatients]);
+  }, [globalSearch, activePatients, staff, roleMeta?.canAccessPatients, session?.role]);
 
   const clinicAlerts = useMemo(
     () =>
@@ -186,6 +249,30 @@ export function AppShell() {
     [clinicAlerts, readSet]
   );
 
+  // Persistent non-dismissible tomorrow reminder obligation for Reception, Branch Manager & System Admin
+  const shouldAlertTomorrowReminders =
+    session?.role === 'reception' ||
+    session?.role === 'branch_manager' ||
+    session?.role === 'system_admin';
+
+  const tomorrowReminderSummary = useMemo(() => {
+    if (!shouldAlertTomorrowReminders) return { tomorrow: '', pendingCount: 0, totalCount: 0 };
+    const branchIds =
+      session?.role === 'system_admin'
+        ? accessibleBranches.map((b) => b.id)
+        : [activeBranchId];
+    const status = getTomorrowReminderStatus({
+      appointments,
+      messageLogs,
+      branchIds,
+    });
+    return {
+      tomorrow: status.tomorrow,
+      pendingCount: status.pendingCount,
+      totalCount: status.rows.length,
+    };
+  }, [shouldAlertTomorrowReminders, session?.role, accessibleBranches, activeBranchId, appointments, messageLogs]);
+
   const markAlertsRead = (ids: string[]) => {
     setReadAlertIds((prev) => {
       const merged = Array.from(new Set([...prev, ...ids])).slice(-250);
@@ -199,197 +286,329 @@ export function AppShell() {
   };
 
   const alertTypeLabel: Record<ClinicAlertType, string> = {
-    late: 'تأخير',
-    absent: 'غياب',
-    shortage: 'نقص مخزون',
+    late: t.shell.alertLate,
+    absent: t.shell.alertAbsent,
+    shortage: t.shell.alertShortage,
   };
 
-  const navItems: { key: AppView; label: string; icon: typeof CalendarDays; visible: boolean }[] = [
-    { key: 'dashboard', label: 'لوحة المدير', icon: LayoutGrid, visible: canSeeDashboard },
-    { key: 'calendar', label: 'التقويم', icon: CalendarDays, visible: true },
-    { key: 'checkin', label: 'الاستقبال', icon: QrCode, visible: Boolean(roleMeta?.canAccessPatients) },
-    { key: 'services', label: 'الخدمات', icon: Stethoscope, visible: true },
-    { key: 'packages', label: 'الباقات والعروض', icon: Package, visible: Boolean(roleMeta?.canAccessPatients) },
-    { key: 'patients', label: 'المرضى', icon: Users, visible: Boolean(roleMeta?.canAccessPatients) },
-    { key: 'leads', label: 'العملاء', icon: UserPlus, visible: Boolean(roleMeta?.canAccessPatients) },
-    { key: 'waitlist', label: 'الانتظار', icon: Clock, visible: Boolean(roleMeta?.canAccessPatients) },
-    { key: 'finance', label: 'الفواتير', icon: Receipt, visible: Boolean(roleMeta?.canAccessFinance) },
-    { key: 'cash', label: 'الخزنة', icon: Wallet, visible: Boolean(roleMeta?.canAccessFinance) },
-    { key: 'reports', label: 'التقارير', icon: FileBarChart2, visible: true },
-    {
-      key: 'inventory',
-      label: 'المخازن',
-      icon: Boxes,
-      visible: Boolean(roleMeta?.canAccessInventory || session?.role === 'doctor'),
-    },
-    {
-      key: 'devices',
-      label: 'الأجهزة والصيانة',
-      icon: Wrench,
-      visible: Boolean(
-        roleMeta?.canAccessInventory ||
-          session?.role === 'doctor' ||
-          session?.role === 'specialist'
-      ),
-    },
-    { key: 'hr', label: 'الدوام والعمولات', icon: BadgePercent, visible: true },
-    { key: 'branches', label: 'الفروع', icon: Building2, visible: true },
-    { key: 'staff', label: 'الموظفون', icon: UserCog, visible: true },
-    {
-      key: 'audit',
-      label: 'سجل العمليات',
-      icon: ClipboardList,
-      visible: Boolean(roleMeta?.canViewAuditLog),
-    },
-    { key: 'settings', label: 'الإعدادات', icon: Settings, visible: true },
-  ];
+  // Strict role-based navigation matching the exact reference groups & permissions
+  const { visibleNav, mobilePrimaryKeys } = useMemo((): {
+    visibleNav: NavEntry[];
+    mobilePrimaryKeys: NavKey[];
+  } => {
+    if (!session || !roleMeta) return { visibleNav: [], mobilePrimaryKeys: [] };
+    const role = session.role;
 
-  const visibleNav = navItems.filter((n) => n.visible);
-  const mobilePrimaryKeys: AppView[] = canSeeDashboard
-    ? ['dashboard', 'calendar', 'checkin', 'patients']
-    : roleMeta?.canAccessPatients
-      ? ['calendar', 'checkin', 'patients', 'leads']
-      : ['calendar', 'branches', 'staff', 'settings'];
-  const mobileNav = visibleNav.filter((n) => mobilePrimaryKeys.includes(n.key));
-  const mobileMoreNav = visibleNav.filter((n) => !mobilePrimaryKeys.includes(n.key));
+    const G = {
+      daily: isEn ? 'Daily Work' : 'العمل اليومي',
+      accounts: isEn ? 'Accounts' : 'الحسابات',
+      manage: isEn ? 'Management' : 'الإدارة',
+      clinical: isEn ? 'Clinical Care' : 'العمل الطبي',
+      tools: isEn ? 'More Tools' : 'أدوات أخرى',
+      stock: isEn ? 'Inventory' : 'المخازن',
+      help: isEn ? 'Help' : 'المساعدة',
+    };
+
+    const guideEntry: NavEntry = {
+      key: 'guide',
+      label: isEn ? 'User Guide' : 'دليل الاستخدام',
+      group: G.help,
+    };
+
+    if (role === 'reception') {
+      return {
+        mobilePrimaryKeys: ['calendar', 'checkin', 'patients', 'cash'],
+        visibleNav: [
+          { key: 'calendar', label: isEn ? 'Appointments' : 'المواعيد', group: G.daily },
+          { key: 'checkin', label: isEn ? 'Reception' : 'الاستقبال', group: G.daily },
+          { key: 'patients', label: isEn ? 'Patients' : 'المرضى', group: G.daily },
+          { key: 'waitlist', label: isEn ? 'Waitlist' : 'الانتظار', group: G.daily },
+          { key: 'leads', label: isEn ? 'Leads' : 'العملاء المحتملون', group: G.daily },
+          { key: 'cards', label: isEn ? 'Member Cards' : 'كروت العضوية', group: G.daily },
+          { key: 'finance', label: isEn ? 'Invoices' : 'الفواتير', group: G.accounts },
+          { key: 'cash', label: isEn ? 'Cash Drawer' : 'الخزنة', group: G.accounts },
+          { key: 'packages', label: isEn ? 'Packages' : 'الباقات والعروض', group: G.accounts },
+          { key: 'services', label: isEn ? 'Services' : 'الخدمات', group: G.accounts },
+          guideEntry,
+        ],
+      };
+    }
+
+    if (role === 'doctor' || role === 'specialist') {
+      const items: NavEntry[] = [
+        { key: 'calendar', label: isEn ? 'My Schedule' : 'مواعيدي', group: G.clinical },
+        { key: 'patients', label: isEn ? 'Patients' : 'المرضى', group: G.clinical },
+        { key: 'packages', label: isEn ? 'Sessions' : 'الجلسات', group: G.clinical },
+        { key: 'waitlist', label: isEn ? 'Waitlist' : 'الانتظار', group: G.tools },
+        { key: 'services', label: isEn ? 'Services' : 'الخدمات', group: G.tools },
+        { key: 'devices', label: isEn ? 'Devices' : 'الأجهزة', group: G.tools },
+      ];
+      if (role === 'doctor') {
+        items.push({ key: 'inventory', label: isEn ? 'Inventory' : 'المخازن', group: G.tools });
+      }
+      items.push(guideEntry);
+      return {
+        mobilePrimaryKeys: ['calendar', 'patients', 'packages'],
+        visibleNav: items,
+      };
+    }
+
+    if (role === 'inventory') {
+      return {
+        mobilePrimaryKeys: ['inventory', 'stocktake'],
+        visibleNav: [
+          { key: 'inventory', label: isEn ? 'Inventory' : 'المخازن', group: G.stock },
+          { key: 'stocktake', label: isEn ? 'Stock Count' : 'الجرد', group: G.stock },
+          guideEntry,
+        ],
+      };
+    }
+
+    // system_admin & branch_manager (matches Screenshot 2 order & sections)
+    const adminItems: NavEntry[] = [
+      { key: 'dashboard', label: isEn ? 'Manager Hub' : 'لوحة المدير', shortLabel: isEn ? 'Manager' : 'المدير', group: G.manage },
+      { key: 'reports', label: isEn ? 'Reports' : 'التقارير', group: G.manage },
+      { key: 'staff', label: isEn ? 'Staff' : 'الموظفون', group: G.manage },
+      { key: 'branches', label: isEn ? 'Branches' : 'الفروع', group: G.manage },
+      { key: 'hr', label: isEn ? 'Attendance' : 'الحضور والعمولات', group: G.manage },
+      { key: 'inventory', label: isEn ? 'Inventory' : 'المخازن', group: G.manage },
+      { key: 'stocktake', label: isEn ? 'Stock Count' : 'الجرد', group: G.manage },
+      { key: 'devices', label: isEn ? 'Devices' : 'الأجهزة', group: G.manage },
+      { key: 'calendar', label: isEn ? 'Appointments' : 'المواعيد', group: G.daily },
+      { key: 'checkin', label: isEn ? 'Reception' : 'الاستقبال', group: G.daily },
+      { key: 'patients', label: isEn ? 'Patients' : 'المرضى', group: G.daily },
+      { key: 'waitlist', label: isEn ? 'Waitlist' : 'الانتظار', group: G.daily },
+      { key: 'leads', label: isEn ? 'Leads' : 'العملاء المحتملون', group: G.daily },
+      { key: 'cards', label: isEn ? 'Member Cards' : 'كروت العضوية', group: G.daily },
+      { key: 'finance', label: isEn ? 'Invoices' : 'الفواتير', group: G.accounts },
+      { key: 'cash', label: isEn ? 'Cash Drawer' : 'الخزنة', group: G.accounts },
+      { key: 'packages', label: isEn ? 'Packages' : 'الباقات والعروض', group: G.accounts },
+      { key: 'services', label: isEn ? 'Services' : 'الخدمات', group: G.accounts },
+    ];
+    if (roleMeta.canViewAuditLog) {
+      adminItems.push({ key: 'audit', label: isEn ? 'Audit Log' : 'سجل العمليات', group: G.manage });
+    }
+    if (roleMeta.canManageSettings) {
+      adminItems.push({ key: 'settings', label: isEn ? 'Settings' : 'الإعدادات', group: G.manage });
+    }
+    adminItems.push(guideEntry);
+
+    // Order desktop sidebar cleanly: العمل اليومي -> الحسابات -> الإدارة -> المساعدة
+    const groupOrder = [G.daily, G.accounts, G.manage, G.help];
+    const sorted = [...adminItems].sort((a, b) => groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group));
+
+    return {
+      mobilePrimaryKeys: ['dashboard', 'reports', 'calendar', 'staff'],
+      visibleNav: sorted,
+    };
+  }, [session, roleMeta, isEn]);
+
+  const groupedSidebar = useMemo(() => {
+    const groups: { title: string; items: NavEntry[] }[] = [];
+    for (const item of visibleNav) {
+      let existing = groups.find((g) => g.title === item.group);
+      if (!existing) {
+        existing = { title: item.group, items: [] };
+        groups.push(existing);
+      }
+      existing.items.push(item);
+    }
+    return groups;
+  }, [visibleNav]);
+
+  const mobileNav = useMemo(
+    () =>
+      mobilePrimaryKeys
+        .map((k) => visibleNav.find((n) => n.key === k))
+        .filter((n): n is NavEntry => Boolean(n)),
+    [mobilePrimaryKeys, visibleNav]
+  );
+
+  const mobileMoreNav = useMemo(
+    () => visibleNav.filter((n) => !mobilePrimaryKeys.includes(n.key)),
+    [visibleNav, mobilePrimaryKeys]
+  );
+
+  const groupedMobileMore = useMemo(() => {
+    const groups: { title: string; items: NavEntry[] }[] = [];
+    for (const item of mobileMoreNav) {
+      let existing = groups.find((g) => g.title === item.group);
+      if (!existing) {
+        existing = { title: item.group, items: [] };
+        groups.push(existing);
+      }
+      existing.items.push(item);
+    }
+    return groups;
+  }, [mobileMoreNav]);
+
+  const isNavActive = (key: NavKey) =>
+    navKey === key || (view === 'patient_detail' && key === 'patients');
+
+  useEffect(() => {
+    if (!session) return;
+    const allowed = new Set<NavKey>([...visibleNav.map((n) => n.key), 'patient_detail']);
+    if (!allowed.has(navKey)) {
+      setNavKey(getDefaultViewForRole(session.role));
+    }
+  }, [session, visibleNav, navKey]);
 
   if (!session || !roleMeta) return null;
 
+  const isMobileCalendar = view === 'calendar';
+
   return (
-    <div className="min-h-screen bg-[#FAFBF5] text-[#0B3F3A] lg:flex">
-      {/* Desktop Sidebar (right side in RTL) */}
-      <aside className="rosa-no-print hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-l lg:border-[#DCE2D8] lg:bg-white">
-        <div className="flex h-20 items-center border-b border-[#DCE2D8] px-5">
+    <div className="min-h-screen overflow-x-hidden bg-[#F8F9F4] text-[#0B3F3A] lg:flex">
+      {/* Desktop Deep Forest Green Sidebar (exact match to reference image 2) */}
+      <aside className="rosa-no-print hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:bg-[#0B3F3A] lg:text-white">
+        <div className="px-5 pt-6 pb-5">
           <button
             type="button"
-            onClick={() => setView(canSeeDashboard ? 'dashboard' : 'calendar')}
-            className="flex min-h-[44px] items-center cursor-pointer"
-            aria-label="العودة للرئيسية"
+            onClick={() => setView(getDefaultViewForRole(session.role))}
+            className="flex min-h-[44px] w-full items-center cursor-pointer"
+            aria-label={t.common.backHome}
           >
-            <BrandMark />
+            <SidebarBrand />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="القائمة الرئيسية">
-          {visibleNav.map((item) => {
-            const Icon = item.icon;
-            const active =
-              view === item.key || (view === 'patient_detail' && item.key === 'patients');
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setView(item.key)}
-                className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3.5 text-sm transition-colors duration-150 whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-[#B8CD34] font-extrabold text-[#0B3F3A]'
-                    : 'font-bold text-[#4E615C] hover:bg-[#FAFBF5] hover:text-[#0B3F3A]'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4" aria-label={t.shell.mainMenu}>
+          {groupedSidebar.map((group) => (
+            <div key={group.title}>
+              <div className="mb-2 px-4 text-[11px] font-medium text-[#A6BCB6]">
+                {group.title}
+              </div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const active = isNavActive(item.key);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setView(item.key)}
+                      className={`rosa-leaf-btn flex min-h-[44px] w-full items-center px-4 text-[14px] transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#B8CD34] font-bold text-[#0B3F3A]'
+                          : 'font-medium text-white/90 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        <div className="space-y-3 border-t border-[#DCE2D8] p-4">
-          <div className="text-xs">
-            <div className="truncate font-bold text-[#0B3F3A]">{session.fullName}</div>
-            <div className="mt-0.5 text-[#6E7E79]">{roleMeta.label}</div>
+        <div className="space-y-2.5 border-t border-white/12 px-4 py-4">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="min-w-0">
+              <div className="truncate font-semibold text-white">{session.fullName}</div>
+              <div className="mt-0.5 text-[#A6BCB6]">{roleLabel(session.role)}</div>
+            </div>
           </div>
           <button
             type="button"
             onClick={logout}
-            className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-[#DCE2D8] bg-white px-3.5 text-xs font-bold text-[#0B3F3A] transition-colors duration-150 hover:bg-[#FAFBF5] cursor-pointer"
+            className="rosa-leaf-btn flex min-h-[44px] w-full items-center justify-center gap-2 border border-white/20 bg-white/5 px-3.5 text-xs font-semibold text-white transition-colors duration-150 hover:bg-white/12 cursor-pointer"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>تسجيل الخروج</span>
+            <span>{t.common.logout}</span>
           </button>
         </div>
       </aside>
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Bar */}
-        <header className="rosa-no-print sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-[#DCE2D8] bg-[#FAFBF5] px-4 lg:h-20 lg:px-8">
-          <div className="lg:hidden">
-            <BrandMark size="sm" />
+        {/* Top Bar — airy & quiet on desktop; ultra-minimal on mobile calendar */}
+        <header
+          className={`rosa-no-print sticky top-0 z-30 flex items-center gap-3 bg-[#F8F9F4]/95 px-4 backdrop-blur-sm lg:h-16 lg:px-8 ${
+            isMobileCalendar ? 'hidden lg:flex' : 'h-14 border-b border-[#E6EBE3] lg:border-b-0'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <MobileBrandLogo />
+            <span className="text-sm font-bold text-[#0B3F3A]">{t.meta.appName}</span>
           </div>
 
-          {/* Search */}
-          <div ref={searchWrapRef} className="relative flex-1 max-w-md hidden sm:block">
-            <Search
-              className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E7E79]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={globalSearch}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
-              onChange={(e) => setGlobalSearch(e.target.value)}
-              placeholder="بحث عن مريض أو رقم ملف..."
-              className="min-h-[44px] w-full rounded-lg border border-[#DCE2D8] bg-white pr-10 pl-3 text-sm text-[#0B3F3A] placeholder:text-[#6E7E79] focus:border-[#0B3F3A] focus:outline-none"
-            />
-            {searchFocused && globalSearch.trim().length > 0 && (
-              <div className="absolute right-0 left-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-[#DCE2D8] bg-white">
-                {searchResults.patients.length === 0 && searchResults.staff.length === 0 ? (
-                  <div className="px-4 py-4 text-xs text-[#6E7E79]">لا توجد نتائج مطابقة.</div>
-                ) : (
-                  <div className="divide-y divide-[#DCE2D8]">
-                    {searchResults.patients.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onMouseDown={() => openPatient(p.id)}
-                        className="flex min-h-[44px] w-full items-center justify-between px-4 py-2.5 text-start text-xs hover:bg-[#FAFBF5] cursor-pointer"
-                      >
-                        <div>
-                          <div className="font-bold text-[#0B3F3A]">{p.fullName}</div>
-                          <div className="text-[#4E615C] tabular-nums">
-                            {p.fileNo} ·{' '}
-                            <span dir="ltr">{formatEgyptPhoneDisplay(p.phone)}</span>
+          {(roleMeta.canAccessPatients || session.role === 'system_admin' || session.role === 'branch_manager') && (
+            <div ref={searchWrapRef} className="relative hidden max-w-sm flex-1 sm:block">
+              <Search
+                className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E7E79]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={globalSearch}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder={t.shell.searchPlaceholder}
+                className="rosa-leaf-btn min-h-[42px] w-full border border-[#DCE2D8] bg-white ps-10 pe-3 text-sm text-[#0B3F3A] placeholder:text-[#6E7E79] focus:border-[#0B3F3A] focus:outline-none"
+              />
+              {searchFocused && globalSearch.trim().length > 0 && (
+                <div className="rosa-leaf-card absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden border border-[#DCE2D8] bg-white">
+                  {searchResults.patients.length === 0 && searchResults.staff.length === 0 ? (
+                    <div className="px-4 py-4 text-xs text-[#6E7E79]">{t.common.noResults}</div>
+                  ) : (
+                    <div className="divide-y divide-[#DCE2D8]">
+                      {searchResults.patients.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onMouseDown={() => openPatient(p.id)}
+                          className="flex min-h-[44px] w-full items-center justify-between px-4 py-2.5 text-start text-xs hover:bg-[#F8F9F4] cursor-pointer"
+                        >
+                          <div>
+                            <div className="font-bold text-[#0B3F3A]">{p.fullName}</div>
+                            <div className="text-[#4E615C] tabular-nums">
+                              {p.fileNo} ·{' '}
+                              <span dir="ltr">{formatEgyptPhoneDisplay(p.phone)}</span>
+                            </div>
                           </div>
-                        </div>
-                        <span className="font-bold text-[#0B3F3A]">فتح</span>
-                      </button>
-                    ))}
-                    {searchResults.staff.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onMouseDown={() => {
-                          setView('staff');
-                          setGlobalSearch('');
-                        }}
-                        className="flex min-h-[44px] w-full items-center justify-between px-4 py-2.5 text-start text-xs hover:bg-[#FAFBF5] cursor-pointer"
-                      >
-                        <div>
-                          <div className="font-bold text-[#0B3F3A]">{s.fullName}</div>
-                          <div className="text-[#6E7E79]">{getRoleMeta(s.role).label}</div>
-                        </div>
-                        <span className="text-[#4E615C]">موظف</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+                          <span className="font-bold text-[#0B3F3A]">{t.common.open}</span>
+                        </button>
+                      ))}
+                      {searchResults.staff.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onMouseDown={() => {
+                            setView('staff');
+                            setGlobalSearch('');
+                          }}
+                          className="flex min-h-[44px] w-full items-center justify-between px-4 py-2.5 text-start text-xs hover:bg-[#F8F9F4] cursor-pointer"
+                        >
+                          <div>
+                            <div className="font-bold text-[#0B3F3A]">{s.fullName}</div>
+                            <div className="text-[#6E7E79]">{roleLabel(s.role)}</div>
+                          </div>
+                          <span className="text-[#4E615C]">{t.shell.staffTag}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-          <div className="mr-auto flex items-center gap-2 shrink-0">
-            {/* In-App Notifications (Late, Absent, Stock Shortages) */}
+          <div className="ms-auto flex items-center gap-2 shrink-0">
+            <div className="hidden sm:block">
+              <LanguageToggle compact />
+            </div>
+
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setNotifOpen((v) => !v)}
-                aria-label="الإشعارات والتنبيهات"
-                className="relative flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#DCE2D8] bg-white text-[#0B3F3A] hover:border-[#0B3F3A] cursor-pointer"
+                aria-label={t.shell.notifications}
+                className="rosa-leaf-btn relative flex min-h-[42px] min-w-[42px] items-center justify-center border border-[#DCE2D8] bg-white text-[#0B3F3A] hover:border-[#0B3F3A] cursor-pointer"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {unreadAlertsCount > 0 && (
-                  <span className="absolute -top-1.5 -left-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#B8CD34] px-1 text-[10px] font-extrabold text-[#0B3F3A] tabular-nums">
+                  <span className="absolute -top-1.5 -end-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#B8CD34] px-1 text-[10px] font-bold text-[#0B3F3A] tabular-nums">
                     {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
                   </span>
                 )}
@@ -402,18 +621,18 @@ export function AppShell() {
                     aria-hidden="true"
                     onClick={() => setNotifOpen(false)}
                   />
-                  <div className="absolute left-0 top-full z-40 mt-2 w-[320px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#DCE2D8] bg-white">
-                    <div className="flex items-center justify-between border-b border-[#DCE2D8] bg-[#FAFBF5] px-4 py-3">
-                      <span className="text-xs font-extrabold text-[#0B3F3A]">
-                        الإشعارات ({clinicAlerts.length})
+                  <div className="rosa-leaf-card absolute end-0 top-full z-40 mt-2 w-[320px] max-w-[calc(100vw-2rem)] overflow-hidden border border-[#DCE2D8] bg-white">
+                    <div className="flex items-center justify-between border-b border-[#DCE2D8] bg-[#F8F9F4] px-4 py-3">
+                      <span className="text-xs font-bold text-[#0B3F3A]">
+                        {t.shell.notificationsCount(clinicAlerts.length)}
                       </span>
                       {unreadAlertsCount > 0 && (
                         <button
                           type="button"
                           onClick={() => markAlertsRead(clinicAlerts.map((a) => a.id))}
-                          className="text-xs font-bold text-[#0B3F3A] hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-[#0B3F3A] hover:underline cursor-pointer"
                         >
-                          تحديد الكل كمقروء
+                          {t.shell.markAllRead}
                         </button>
                       )}
                     </div>
@@ -421,7 +640,7 @@ export function AppShell() {
                     <div className="max-h-80 overflow-y-auto divide-y divide-[#DCE2D8]">
                       {clinicAlerts.length === 0 ? (
                         <div className="px-4 py-8 text-center text-xs text-[#6E7E79]">
-                          لا توجد تنبيهات للتأخير أو الغياب أو النواقص حالياً.
+                          {t.shell.noAlerts}
                         </div>
                       ) : (
                         clinicAlerts.slice(0, 25).map((alert) => {
@@ -434,18 +653,20 @@ export function AppShell() {
                                 markAlertsRead([alert.id]);
                                 setNotifOpen(false);
                                 setActiveBranchId(alert.branchId);
-                                setView(alert.targetView);
+                                if (visibleNav.some((n) => n.key === alert.targetView)) {
+                                  setView(alert.targetView);
+                                }
                               }}
-                              className={`flex w-full flex-col items-start gap-0.5 px-4 py-3 text-start transition-colors hover:bg-[#FAFBF5] cursor-pointer ${
+                              className={`flex min-h-[44px] w-full flex-col items-start gap-0.5 px-4 py-3 text-start transition-colors hover:bg-[#F8F9F4] cursor-pointer ${
                                 isUnread ? 'bg-[#F5F8E2]/45' : 'bg-white'
                               }`}
                             >
                               <div className="flex w-full items-center justify-between gap-2">
-                                <span className="text-xs font-extrabold text-[#0B3F3A]">
+                                <span className="text-xs font-bold text-[#0B3F3A]">
                                   {alert.title}
                                 </span>
                                 <span
-                                  className={`shrink-0 text-[11px] font-bold ${
+                                  className={`shrink-0 text-[11px] font-semibold ${
                                     alert.type === 'shortage' || alert.type === 'absent'
                                       ? 'text-[#7D221A]'
                                       : 'text-[#4E615C]'
@@ -470,8 +691,8 @@ export function AppShell() {
             <select
               value={activeBranchId}
               onChange={(e) => setActiveBranchId(e.target.value)}
-              aria-label="اختيار الفرع"
-              className="min-h-[44px] max-w-[140px] truncate rounded-lg border border-[#DCE2D8] bg-white px-3 text-xs font-bold text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none sm:max-w-[180px] lg:max-w-[200px] lg:text-sm"
+              aria-label={t.shell.selectBranch}
+              className="rosa-leaf-btn min-h-[42px] max-w-[140px] truncate border border-[#DCE2D8] bg-white px-3 text-xs font-semibold text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none sm:max-w-[190px] lg:text-sm"
             >
               {accessibleBranches.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -479,6 +700,18 @@ export function AppShell() {
                 </option>
               ))}
             </select>
+
+            {mobileMoreNav.length === 0 && (
+              <button
+                type="button"
+                onClick={() => void logout()}
+                aria-label={t.common.logout}
+                className="rosa-leaf-btn flex min-h-[42px] min-w-[42px] items-center justify-center border border-[#DCE2D8] bg-white text-[#7D221A] hover:border-[#7D221A] lg:hidden cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+
             <div className="hidden xl:block">
               <PWAInstallButton compact />
             </div>
@@ -486,7 +719,45 @@ export function AppShell() {
         </header>
 
         {/* Main Viewport */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 lg:px-10 lg:py-9 lg:pb-12">
+        <main
+          className={`mx-auto w-full max-w-6xl min-w-0 flex-1 overflow-x-hidden px-4 pb-24 lg:px-8 lg:pb-10 ${
+            isMobileCalendar ? 'pt-5 lg:pt-2' : 'py-5 lg:pt-4'
+          }`}
+        >
+          {/* Persistent Non-Dismissible Tomorrow Reminder Banner (ONLY clears when all reminders are sent) */}
+          {shouldAlertTomorrowReminders && tomorrowReminderSummary.pendingCount > 0 && (
+            <div
+              role="alert"
+              className="rosa-no-print rosa-leaf-card mb-5 flex flex-col gap-3 border-2 border-[#B8CD34] bg-[#0B3F3A] px-5 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#B8CD34] text-[#0B3F3A]">
+                  <WhatsAppIcon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-[#B8CD34]">
+                    {isEn
+                      ? 'Action Required: Send Tomorrow Appointment Reminders'
+                      : 'تنبيه إلزامي: لم يتم إرسال تذكيرات مواعيد الغد بعد'}
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#DCE7E3] tabular-nums">
+                    {isEn
+                      ? `${tomorrowReminderSummary.pendingCount} of ${tomorrowReminderSummary.totalCount} patient(s) booked for ${tomorrowReminderSummary.tomorrow} still need a WhatsApp reminder. This alert disappears only after sending.`
+                      : `يتبقى ${tomorrowReminderSummary.pendingCount} من أصل ${tomorrowReminderSummary.totalCount} مريض حاجز ليوم الغد (${tomorrowReminderSummary.tomorrow}) لم يُرسل لهم تذكير واتساب. لن يختفي هذا التنبيه إلا بعد إرسال جميع التذكيرات.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRemindersModalOpen(true)}
+                className="rosa-leaf-btn inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 bg-[#B8CD34] px-4 text-xs font-bold text-[#0B3F3A] hover:bg-[#c5d942] whitespace-nowrap cursor-pointer"
+              >
+                <WhatsAppIcon className="h-4 w-4 text-[#0B3F3A]" />
+                <span>{isEn ? 'Send Reminders Now' : 'إرسال التذكيرات الآن'}</span>
+              </button>
+            </div>
+          )}
+
           {view === 'dashboard' && <AdminDashboardView onOpenBranch={openBranchPages} />}
           {view === 'calendar' && <CalendarView onOpenPatient={openPatient} />}
           {view === 'checkin' && <ReceptionCheckInView onOpenPatient={openPatient} />}
@@ -495,6 +766,7 @@ export function AppShell() {
           {view === 'leads' && <LeadsView onOpenPatient={openPatient} />}
           {view === 'waitlist' && <WaitlistView onOpenPatient={openPatient} />}
           {view === 'patients' && <PatientsView onOpenPatient={openPatient} />}
+          {view === 'cards' && <MembershipCardsView />}
           {view === 'patient_detail' && selectedPatientId && (
             <PatientDetailView
               key={selectedPatientId}
@@ -505,135 +777,215 @@ export function AppShell() {
           {view === 'finance' && <FinanceView onOpenPatient={openPatient} />}
           {view === 'cash' && <CashExpensesView />}
           {view === 'reports' && <ReportsView />}
-          {view === 'inventory' && <InventoryView />}
+          {view === 'inventory' && (
+            <InventoryView key={inventoryInitialTab} initialTab={inventoryInitialTab} />
+          )}
           {view === 'devices' && <DevicesMaintenanceView />}
           {view === 'hr' && <HrCommissionsView />}
           {view === 'branches' && <BranchesView />}
           {view === 'staff' && <StaffView />}
           {view === 'audit' && <AuditLogView />}
           {view === 'settings' && <SettingsView />}
+          {view === 'guide' && (
+            <UserGuideView
+              role={session.role}
+              allowedViews={visibleNav.map((n) => n.key)}
+              onNavigate={(target) => setView(target)}
+            />
+          )}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation — exact clean white text tabs + lime top indicator bar */}
       <nav
-        className="rosa-no-print fixed right-0 bottom-0 left-0 z-30 flex h-16 items-center justify-around border-t border-[#DCE2D8] bg-white pb-safe lg:hidden"
-        aria-label="التنقل السفلي"
+        className="rosa-no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#E6EBE3] bg-white pb-safe lg:hidden"
+        aria-label={t.shell.bottomNav}
       >
-        {mobileNav.map((item) => {
-          const Icon = item.icon;
-          const active =
-            view === item.key || (view === 'patient_detail' && item.key === 'patients');
-          return (
+        <div className="flex h-[58px] items-stretch justify-around px-1">
+          {mobileNav.map((item) => {
+            const active = isNavActive(item.key);
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setView(item.key);
+                }}
+                className={`relative flex min-h-[44px] flex-1 items-center justify-center px-1 text-[13px] whitespace-nowrap transition-colors cursor-pointer ${
+                  active
+                    ? 'font-bold text-[#0B3F3A]'
+                    : 'font-medium text-[#526560] hover:text-[#0B3F3A]'
+                }`}
+              >
+                {active && (
+                  <span
+                    className="absolute top-1.5 h-[4px] w-10 rounded-full bg-[#B8CD34]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="truncate pt-1">{item.shortLabel || item.label}</span>
+              </button>
+            );
+          })}
+          {mobileMoreNav.length > 0 && (
             <button
-              key={item.key}
               type="button"
-              onClick={() => {
-                setMoreOpen(false);
-                setView(item.key);
-              }}
-              className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-lg px-2.5 text-[11px] font-bold cursor-pointer ${
-                active ? 'bg-[#B8CD34] text-[#0B3F3A]' : 'text-[#4E615C]'
+              aria-expanded={moreOpen}
+              aria-controls="mobile-more-drawer"
+              onClick={() => setMoreOpen((v) => !v)}
+              className={`relative flex min-h-[44px] flex-1 items-center justify-center px-1 text-[13px] whitespace-nowrap transition-colors cursor-pointer ${
+                moreOpen || mobileMoreNav.some((m) => isNavActive(m.key))
+                  ? 'font-bold text-[#0B3F3A]'
+                  : 'font-medium text-[#526560] hover:text-[#0B3F3A]'
               }`}
             >
-              <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-              <span className="whitespace-nowrap">{item.label}</span>
+              {(moreOpen || mobileMoreNav.some((m) => isNavActive(m.key))) && (
+                <span
+                  className="absolute top-1.5 h-[4px] w-10 rounded-full bg-[#B8CD34]"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="pt-1">{t.common.more}</span>
             </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setMoreOpen((v) => !v)}
-          className={`flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-lg px-2.5 text-[11px] font-bold cursor-pointer ${
-            moreOpen || mobileMoreNav.some((m) => m.key === view)
-              ? 'bg-[#B8CD34] text-[#0B3F3A]'
-              : 'text-[#4E615C]'
-          }`}
-        >
-          <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden="true" />
-          <span className="whitespace-nowrap">المزيد</span>
-        </button>
+          )}
+        </div>
       </nav>
 
-      {/* Mobile More Sheet */}
-      {moreOpen && (
+      {/* Mobile More Right-Side Slide-Over Drawer (opens on tap, closes on tap outside or Escape) */}
+      {mobileMoreNav.length > 0 && (
         <div
-          className="fixed inset-0 z-40 flex items-end bg-[#0B3F3A]/35 lg:hidden"
-          onClick={() => setMoreOpen(false)}
+          className={`fixed inset-0 z-50 lg:hidden transition-all duration-200 ${
+            moreOpen ? 'visible pointer-events-auto opacity-100' : 'invisible pointer-events-none opacity-0'
+          }`}
+          aria-hidden={!moreOpen}
         >
-          <div
-            className="max-h-[75vh] w-full overflow-y-auto rounded-t-xl border-t border-[#DCE2D8] bg-[#FAFBF5] p-4 pb-20 space-y-1"
-            onClick={(e) => e.stopPropagation()}
+          {/* Backdrop — tapping/clicking anywhere outside the drawer closes it */}
+          <button
+            type="button"
+            tabIndex={moreOpen ? 0 : -1}
+            aria-label={t.shell.closeMenu}
+            onClick={() => setMoreOpen(false)}
+            className="absolute inset-0 h-full w-full bg-[#0B3F3A]/45 cursor-pointer"
+          />
+
+          {/* Right-Edge Drawer Panel (always anchored on the right side of the page) */}
+          <aside
+            id="mobile-more-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.common.more}
+            className={`absolute inset-y-0 right-0 flex h-full w-[min(320px,84vw)] flex-col border-l border-[#E2E7DC] bg-[#F8F9F4] shadow-lg transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              moreOpen ? 'translate-x-0' : 'translate-x-full'
+            }`}
           >
-            <div className="mb-2 flex items-center justify-between px-2">
-              <span className="text-sm font-extrabold text-[#0B3F3A]">أقسام أخرى</span>
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] bg-white px-4 py-3.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <MobileBrandLogo />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-bold text-[#0B3F3A]">
+                    {session.fullName}
+                  </div>
+                  <div className="text-[11px] text-[#6E7E79]">{roleLabel(session.role)}</div>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-[#4E615C] hover:text-[#0B3F3A] cursor-pointer"
-                aria-label="إغلاق القائمة"
+                className="rosa-leaf-btn flex h-11 w-11 shrink-0 items-center justify-center border border-[#E2E7DC] bg-[#F8F9F4] text-[#4E615C] hover:border-[#0B3F3A] hover:text-[#0B3F3A] cursor-pointer"
+                aria-label={t.shell.closeMenu}
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            {mobileMoreNav.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    setView(item.key);
-                    setMoreOpen(false);
-                  }}
-                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3.5 text-sm font-bold cursor-pointer ${
-                    view === item.key
-                      ? 'bg-[#B8CD34] text-[#0B3F3A]'
-                      : 'text-[#0B3F3A] hover:bg-white'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false);
-                void logout();
-              }}
-              className="mt-2 flex min-h-[44px] w-full items-center gap-3 rounded-lg border-t border-[#DCE2D8] px-3.5 pt-2 text-sm font-bold text-[#7D221A] cursor-pointer"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>تسجيل الخروج</span>
-            </button>
-          </div>
+
+            <div className="border-b border-[#E2E7DC] bg-[#F8F9F4] px-4 py-3 flex items-center gap-2">
+              <select
+                value={activeBranchId}
+                onChange={(e) => setActiveBranchId(e.target.value)}
+                aria-label={t.shell.selectBranch}
+                className="rosa-leaf-btn min-h-[44px] flex-1 border border-[#DCE2D8] bg-white px-3 text-xs font-semibold text-[#0B3F3A]"
+              >
+                {accessibleBranches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              <LanguageToggle compact />
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+              {groupedMobileMore.map((group) => (
+                <div key={group.title}>
+                  <div className="mb-1.5 px-3 text-[11px] font-medium text-[#6E7E79]">
+                    {group.title}
+                  </div>
+                  <div className="space-y-1">
+                    {group.items.map((item) => {
+                      const active = isNavActive(item.key);
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            setView(item.key);
+                            setMoreOpen(false);
+                          }}
+                          className={`rosa-leaf-btn flex min-h-[44px] w-full items-center px-4 text-sm transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#B8CD34] font-bold text-[#0B3F3A]'
+                              : 'font-medium text-[#0B3F3A] hover:bg-white'
+                          }`}
+                        >
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-[#E2E7DC] bg-white p-4 pb-safe">
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void logout();
+                }}
+                className="rosa-leaf-btn flex min-h-[44px] w-full items-center justify-center gap-2 border border-[#E5C9C6] bg-[#FCF4F3] px-4 text-sm font-semibold text-[#7D221A] hover:bg-[#f7e7e5] cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>{t.common.logout}</span>
+              </button>
+            </div>
+          </aside>
         </div>
       )}
 
       {/* Idle Timeout Warning Modal */}
       {remainingSeconds !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4">
-          <div className="w-full max-w-sm rounded-xl border border-[#DCE2D8] bg-[#FAFBF5] p-6 text-center">
-            <h2 className="text-base font-extrabold text-[#0B3F3A]">تنبيه خمول الجلسة</h2>
+          <div className="rosa-leaf-card w-full max-w-sm border border-[#DCE2D8] bg-[#F8F9F4] p-6 text-center">
+            <h2 className="text-base font-bold text-[#0B3F3A]">{t.shell.idleTitle}</h2>
             <p className="mt-2 text-sm text-[#4E615C] tabular-nums">
-              سيتم تسجيل الخروج تلقائياً لحماية البيانات خلال {remainingSeconds} ثانية.
+              {t.shell.idleMessage(remainingSeconds)}
             </p>
             <div className="mt-5 flex gap-2.5">
               <button
                 type="button"
                 onClick={logout}
-                className="min-h-[44px] flex-1 rounded-lg border border-[#DCE2D8] bg-white text-xs font-bold text-[#0B3F3A] cursor-pointer"
+                className="rosa-leaf-btn min-h-[44px] flex-1 border border-[#DCE2D8] bg-white text-xs font-semibold text-[#0B3F3A] cursor-pointer"
               >
-                خروج الآن
+                {t.common.logoutNow}
               </button>
               <button
                 type="button"
                 onClick={resetActivity}
-                className="min-h-[44px] flex-1 rounded-lg bg-[#0B3F3A] text-xs font-bold text-white cursor-pointer"
+                className="rosa-leaf-btn min-h-[44px] flex-1 bg-[#0B3F3A] text-xs font-semibold text-white cursor-pointer"
               >
-                متابعة العمل
+                {t.common.continueWork}
               </button>
             </div>
           </div>
@@ -642,16 +994,19 @@ export function AppShell() {
 
       {/* Offline Banner */}
       {!isOnline && (
-        <div className="fixed right-4 bottom-20 z-40 flex items-center gap-2 rounded-lg bg-[#0B3F3A] px-4 py-2.5 text-xs font-bold text-white lg:bottom-4">
+        <div
+          data-lang={lang}
+          className="rosa-leaf-btn fixed start-4 bottom-20 z-40 flex items-center gap-2 bg-[#0B3F3A] px-4 py-2.5 text-xs font-semibold text-white lg:bottom-4"
+        >
           <WifiOff className="h-4 w-4 text-[#B8CD34]" aria-hidden="true" />
-          <span>وضع عدم الاتصال — يتم عرض البيانات المحفوظة مؤقتاً.</span>
+          <span>{t.shell.offlineBanner}</span>
         </div>
       )}
 
       {/* Toast */}
       {toast && (
         <div
-          className={`fixed left-4 bottom-20 z-50 flex max-w-sm items-center gap-3 rounded-lg border px-4 py-3 text-xs font-bold lg:bottom-5 ${
+          className={`rosa-leaf-btn fixed end-4 bottom-20 z-50 flex max-w-sm items-center gap-3 border px-4 py-3 text-xs font-semibold lg:bottom-5 ${
             toast.type === 'error'
               ? 'border-[#DFB8B4] bg-[#FCF4F3] text-[#7D221A]'
               : 'border-[#B8CD34] bg-[#F5F8E2] text-[#0B3F3A]'
@@ -662,12 +1017,19 @@ export function AppShell() {
           <button
             type="button"
             onClick={clearToast}
-            className="-m-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#0B3F3A]/70 hover:text-[#0B3F3A] cursor-pointer"
-            aria-label="إغلاق التنبيه"
+            className="-m-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#0B3F3A]/70 hover:text-[#0B3F3A] cursor-pointer"
+            aria-label={t.common.closeAlert}
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+      )}
+      {/* Global Tomorrow WhatsApp Reminders Modal */}
+      {remindersModalOpen && (
+        <TomorrowRemindersModal
+          open={remindersModalOpen}
+          onClose={() => setRemindersModalOpen(false)}
+        />
       )}
     </div>
   );

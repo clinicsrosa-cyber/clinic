@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { FileSpreadsheet, Printer } from 'lucide-react';
+import { FileDown, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { useItqan } from '../context/ItqanContext';
 import { addDaysYmd } from '../lib/clinical';
 import { exportArabicExcel, type ExportColumn } from '../lib/exportArabic';
+import { exportArabicPdf } from '../lib/exportArabicPdf';
 import { formatArabicDate, formatEgp, piastersToEgp } from '../lib/money';
 import { getRoleMeta } from '../lib/rbac';
 import { todayYmd } from '../lib/seedData';
@@ -49,8 +50,11 @@ export function ReportsView() {
     stockBatches,
     stockMovements,
     attendance,
+    settings,
+    showToast,
   } = useItqan();
 
+  const clinicName = settings.centerName || 'عيادات روزا';
   const roleMeta = session ? getRoleMeta(session.role) : null;
   const isSysAdmin = session?.role === 'system_admin';
   const canFinance = Boolean(roleMeta?.canAccessFinance);
@@ -60,6 +64,7 @@ export function ReportsView() {
   const [fromDate, setFromDate] = useState(addDaysYmd(today, -29));
   const [toDate, setToDate] = useState(today);
   const [branchScope, setBranchScope] = useState<string>(isSysAdmin ? 'all' : activeBranchId);
+  const [exportingType, setExportingType] = useState<'excel' | 'pdf' | null>(null);
 
   const availableTabs: { key: ReportTab; label: string }[] = useMemo(() => {
     const list: { key: ReportTab; label: string }[] = [];
@@ -204,7 +209,7 @@ export function ReportsView() {
   } => {
     if (resolvedTab === 'income') {
       return {
-        title: 'تقرير الدخل والتحصيلات — عيادات روزا',
+        title: `تقرير الدخل والتحصيلات`,
         sheetName: 'تقرير الدخل',
         filename: `rosa-income-${safeFrom}-to-${safeTo}.xlsx`,
         summary: [
@@ -215,27 +220,27 @@ export function ReportsView() {
           { label: 'صافي الدخل', value: formatEgp(incomeData.net) },
         ],
         columns: [
-          { header: 'التاريخ', key: 'date', width: 14 },
+          { header: 'التاريخ', key: 'date', width: 14, align: 'center' },
           { header: 'الفرع', key: 'branch', width: 18 },
-          { header: 'رقم الفاتورة', key: 'invoiceNo', width: 16 },
+          { header: 'رقم الفاتورة', key: 'invoiceNo', width: 16, align: 'center' },
           { header: 'المريض', key: 'patient', width: 24 },
-          { header: 'طريقة الدفع', key: 'method', width: 14 },
-          { header: 'المبلغ (ج.م)', key: 'amount', width: 14 },
+          { header: 'طريقة الدفع', key: 'method', width: 15, align: 'center' },
+          { header: 'المبلغ (ج.م)', key: 'amount', width: 16, isCurrency: true, sumInTotal: true, align: 'center' },
         ],
         rows: incomeData.payRows.map((p) => ({
           date: p.paidDate,
           branch: branchName(p.branchId),
           invoiceNo: p.invoiceNo,
           patient: p.patientName,
-          method: p.method === 'cash' ? 'نقدي' : 'فيزا',
-          amount: piastersToEgp(p.amountPiasters),
+          method: p.method === 'cash' ? 'نقدي' : p.method === 'visa' ? 'فيزا' : 'من رصيد المريض',
+          amount: Number(piastersToEgp(p.amountPiasters)),
         })),
       };
     }
 
     if (resolvedTab === 'treasury') {
       return {
-        title: 'تقرير الخزينة والمصروفات — عيادات روزا',
+        title: `تقرير الخزينة والمصروفات`,
         sheetName: 'تقرير الخزينة',
         filename: `rosa-treasury-${safeFrom}-to-${safeTo}.xlsx`,
         summary: [
@@ -245,12 +250,12 @@ export function ReportsView() {
           { label: 'فرق الجرد', value: formatEgp(treasuryData.variance) },
         ],
         columns: [
-          { header: 'التاريخ', key: 'date', width: 14 },
+          { header: 'التاريخ', key: 'date', width: 14, align: 'center' },
           { header: 'الفرع', key: 'branch', width: 18 },
-          { header: 'التصنيف', key: 'category', width: 16 },
+          { header: 'التصنيف', key: 'category', width: 16, align: 'center' },
           { header: 'البيان', key: 'title', width: 28 },
-          { header: 'مصدر الصرف', key: 'source', width: 14 },
-          { header: 'المبلغ (ج.م)', key: 'amount', width: 14 },
+          { header: 'مصدر الصرف', key: 'source', width: 14, align: 'center' },
+          { header: 'المبلغ (ج.م)', key: 'amount', width: 16, isCurrency: true, sumInTotal: true, align: 'center' },
         ],
         rows: treasuryData.expRows.map((e) => ({
           date: e.expenseDate,
@@ -258,14 +263,14 @@ export function ReportsView() {
           category: EXPENSE_CAT_LABEL[e.category] || e.category,
           title: e.title,
           source: e.paymentSource === 'cash_drawer' ? 'الخزنة' : e.paymentSource === 'bank' ? 'البنك' : 'أخرى',
-          amount: piastersToEgp(e.amountPiasters),
+          amount: Number(piastersToEgp(e.amountPiasters)),
         })),
       };
     }
 
     if (resolvedTab === 'inventory') {
       return {
-        title: 'تقرير المخزون والنواقص — عيادات روزا',
+        title: `تقرير المخزون والنواقص`,
         sheetName: 'تقرير المخزون',
         filename: `rosa-inventory-${safeFrom}-to-${safeTo}.xlsx`,
         summary: [
@@ -275,13 +280,13 @@ export function ReportsView() {
           { label: 'حركات بالفترة', value: String(inventoryData.movements.length) },
         ],
         columns: [
-          { header: 'الكود', key: 'sku', width: 14 },
+          { header: 'الكود', key: 'sku', width: 14, align: 'center' },
           { header: 'الصنف', key: 'name', width: 26 },
-          { header: 'الوحدة', key: 'unit', width: 12 },
-          { header: 'المتاح السليم', key: 'validQty', width: 14 },
-          { header: 'المحجور', key: 'quarantinedQty', width: 12 },
-          { header: 'الحد الأدنى', key: 'min', width: 14 },
-          { header: 'الحالة', key: 'status', width: 14 },
+          { header: 'الوحدة', key: 'unit', width: 12, align: 'center' },
+          { header: 'المتاح السليم', key: 'validQty', width: 14, isNumber: true, sumInTotal: true, align: 'center' },
+          { header: 'المحجور', key: 'quarantinedQty', width: 12, isNumber: true, sumInTotal: true, align: 'center' },
+          { header: 'الحد الأدنى', key: 'min', width: 13, isNumber: true, align: 'center' },
+          { header: 'الحالة', key: 'status', width: 12, align: 'center' },
         ],
         rows: inventoryData.summary.map((s) => ({
           sku: s.sku,
@@ -296,7 +301,7 @@ export function ReportsView() {
     }
 
     return {
-      title: 'تقرير الحضور والانصراف — عيادات روزا',
+      title: `تقرير الحضور والانصراف`,
       sheetName: 'الحضور والانصراف',
       filename: `rosa-attendance-${safeFrom}-to-${safeTo}.xlsx`,
       summary: [
@@ -306,12 +311,12 @@ export function ReportsView() {
         { label: 'إجازة', value: String(attendanceData.leaveCount) },
       ],
       columns: [
-        { header: 'التاريخ', key: 'date', width: 14 },
+        { header: 'التاريخ', key: 'date', width: 14, align: 'center' },
         { header: 'الفرع', key: 'branch', width: 18 },
         { header: 'الموظف', key: 'staff', width: 24 },
-        { header: 'الحضور', key: 'checkIn', width: 12 },
-        { header: 'الانصراف', key: 'checkOut', width: 12 },
-        { header: 'الحالة', key: 'status', width: 12 },
+        { header: 'الحضور', key: 'checkIn', width: 12, align: 'center' },
+        { header: 'الانصراف', key: 'checkOut', width: 12, align: 'center' },
+        { header: 'الحالة', key: 'status', width: 12, align: 'center' },
         { header: 'ملاحظات', key: 'notes', width: 26 },
       ],
       rows: attendanceData.rows.map((r) => ({
@@ -326,21 +331,49 @@ export function ReportsView() {
     };
   }, [resolvedTab, safeFrom, safeTo, incomeData, treasuryData, inventoryData, attendanceData, branches]);
 
-  const handleExportExcel = () => {
-    exportArabicExcel({
-      filename: exportModel.filename,
-      sheetName: exportModel.sheetName,
-      title: exportModel.title,
-      periodLabel,
-      branchLabel,
-      summaryRows: exportModel.summary,
-      columns: exportModel.columns,
-      rows: exportModel.rows,
-    });
+  const handleExportExcel = async () => {
+    setExportingType('excel');
+    try {
+      await exportArabicExcel({
+        filename: exportModel.filename,
+        sheetName: exportModel.sheetName,
+        title: exportModel.title,
+        clinicName,
+        periodLabel,
+        branchLabel,
+        summaryRows: exportModel.summary,
+        columns: exportModel.columns,
+        rows: exportModel.rows,
+      });
+      showToast('تم تحميل تقرير Excel بنجاح.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? `تعذر تصدير Excel: ${err.message}` : 'تعذر تصدير Excel.', 'error');
+    } finally {
+      setExportingType(null);
+    }
   };
 
-  const handleExportPdf = () => {
-    window.print();
+  const handleExportPdf = async () => {
+    setExportingType('pdf');
+    try {
+      const pdfFile = exportModel.filename.replace(/\.xlsx$/i, '.pdf');
+      await exportArabicPdf({
+        filename: pdfFile,
+        title: exportModel.title,
+        clinicName,
+        periodLabel,
+        branchLabel,
+        issueDate: today,
+        summaryRows: exportModel.summary,
+        columns: exportModel.columns,
+        rows: exportModel.rows,
+      });
+      showToast('تم تحميل تقرير PDF بنجاح.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? `تعذر تصدير PDF: ${err.message}` : 'تعذر تصدير PDF.', 'error');
+    } finally {
+      setExportingType(null);
+    }
   };
 
   const applyPreset = (preset: 'today' | 'week' | 'month' | 'prev_month') => {
@@ -376,7 +409,7 @@ export function ReportsView() {
       <div className="rosa-no-print space-y-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-extrabold text-[#0B3F3A] sm:text-3xl [text-wrap:balance]">
+            <h1 className="text-2xl font-bold text-[#0B3F3A] sm:text-3xl [text-wrap:balance]">
               التقارير والتصدير
             </h1>
             <p className="mt-2 text-sm text-[#4E615C]">
@@ -387,27 +420,35 @@ export function ReportsView() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              disabled={dateInvalid}
-              onClick={handleExportExcel}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DCE2D8] bg-white px-4 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              disabled={dateInvalid || exportingType !== null}
+              onClick={() => void handleExportExcel()}
+              className="inline-flex min-h-[44px] items-center gap-2 rosa-leaf-sm border border-[#E2E7DC] bg-white px-4 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
-              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-              <span>تصدير Excel</span>
+              {exportingType === 'excel' ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#0B3F3A]" aria-hidden="true" />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4 text-[#0B3F3A]" aria-hidden="true" />
+              )}
+              <span>{exportingType === 'excel' ? 'جاري التجهيز...' : 'تصدير Excel'}</span>
             </button>
             <button
               type="button"
-              disabled={dateInvalid}
-              onClick={handleExportPdf}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B3F3A] px-5 text-xs font-bold text-white hover:bg-[#082F2B] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              disabled={dateInvalid || exportingType !== null}
+              onClick={() => void handleExportPdf()}
+              className="inline-flex min-h-[44px] items-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-5 text-xs font-bold text-white hover:bg-[#082F2B] disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
-              <Printer className="h-4 w-4" aria-hidden="true" />
-              <span>تصدير PDF / طباعة</span>
+              {exportingType === 'pdf' ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#B8CD34]" aria-hidden="true" />
+              ) : (
+                <FileDown className="h-4 w-4 text-[#B8CD34]" aria-hidden="true" />
+              )}
+              <span>{exportingType === 'pdf' ? 'جاري إنشاء PDF...' : 'تصدير PDF'}</span>
             </button>
           </div>
         </div>
 
         {/* Date Range & Branch Filter */}
-        <section className="rounded-xl border border-[#DCE2D8] bg-white p-5 space-y-4">
+        <section className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5 space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className="block text-xs font-bold text-[#0B3F3A]">من تاريخ</label>
@@ -415,7 +456,7 @@ export function ReportsView() {
                 type="date"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums focus:border-[#0B3F3A] focus:outline-none"
+                className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums focus:border-[#0B3F3A] focus:outline-none"
               />
             </div>
             <div>
@@ -424,7 +465,7 @@ export function ReportsView() {
                 type="date"
                 value={toDate}
                 onChange={(e) => setToDate(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums focus:border-[#0B3F3A] focus:outline-none"
+                className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm tabular-nums focus:border-[#0B3F3A] focus:outline-none"
               />
             </div>
             {isSysAdmin && (
@@ -433,7 +474,7 @@ export function ReportsView() {
                 <select
                   value={branchScope}
                   onChange={(e) => setBranchScope(e.target.value)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-white px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none"
                 >
                   <option value="all">جميع الفروع</option>
                   {accessibleBranches.map((b) => (
@@ -457,7 +498,7 @@ export function ReportsView() {
                   key={p.k}
                   type="button"
                   onClick={() => applyPreset(p.k)}
-                  className="min-h-[44px] rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] px-3 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] whitespace-nowrap cursor-pointer"
+                  className="min-h-[44px] rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] px-3 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] whitespace-nowrap cursor-pointer"
                 >
                   {p.l}
                 </button>
@@ -473,7 +514,7 @@ export function ReportsView() {
         </section>
 
         {/* Tabs */}
-        <div className="flex border-b border-[#DCE2D8] overflow-x-auto" role="tablist" aria-label="أنواع التقارير">
+        <div className="flex border-b border-[#E2E7DC] overflow-x-auto" role="tablist" aria-label="أنواع التقارير">
           {availableTabs.map((t) => (
             <button
               key={t.key}
@@ -493,31 +534,45 @@ export function ReportsView() {
         </div>
 
         {/* Summary Strip */}
-        <section className="overflow-hidden rounded-xl border border-[#DCE2D8] bg-white">
-          <div className="grid grid-cols-2 divide-y divide-[#DCE2D8] lg:grid-cols-4 lg:divide-y-0 lg:divide-x lg:divide-x-reverse">
+        <section className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
+          <div className="grid grid-cols-2 divide-y divide-[#E2E7DC] lg:grid-cols-4 lg:divide-y-0 lg:divide-x lg:divide-x-reverse">
             {exportModel.summary.slice(0, 4).map((s) => (
               <div key={s.label} className="p-5">
                 <div className="text-xs font-bold text-[#6E7E79]">{s.label}</div>
-                <div className="mt-2 text-xl font-extrabold text-[#0B3F3A] tabular-nums">{s.value}</div>
+                <div className="mt-2 text-xl font-bold text-[#0B3F3A] tabular-nums">{s.value}</div>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Report Table */}
-        <section className="overflow-hidden rounded-xl border border-[#DCE2D8] bg-white">
+        {/* Report Table — Ruled branded header & borders */}
+        <section className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
+          <div className="flex items-center justify-between gap-3 bg-[#0B3F3A] px-5 py-3.5 text-white border-b-4 border-[#B8CD34]">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-white ring-2 ring-[#B8CD34]">
+                <img src={ROSA_LOGO_SRC} alt={clinicName} className="h-full w-full scale-[1.09] object-cover" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold">{clinicName} — {exportModel.title}</div>
+                <div className="truncate text-[11px] text-[#DCE7E3]">{periodLabel} · {branchLabel}</div>
+              </div>
+            </div>
+            <span className="shrink-0 text-[11px] font-bold text-[#B8CD34] tabular-nums">
+              {exportModel.rows.length} سجل
+            </span>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-start text-sm">
-              <thead className="border-b border-[#DCE2D8] bg-[#FAFBF5] text-xs font-extrabold text-[#0B3F3A]">
+            <table className="w-full min-w-[680px] border-collapse text-start text-sm">
+              <thead className="border-b border-[#B8C4B6] bg-[#E5EFEA] text-xs font-bold text-[#0B3F3A]">
                 <tr>
                   {exportModel.columns.map((col) => (
-                    <th key={col.key} className="px-4 py-3.5 text-start whitespace-nowrap">
+                    <th key={col.key} className="border border-[#B8C4B6] px-4 py-3 text-start whitespace-nowrap">
                       {col.header}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#DCE2D8] text-xs text-[#0B3F3A] tabular-nums">
+              <tbody className="text-xs text-[#0B3F3A] tabular-nums">
                 {exportModel.rows.length === 0 ? (
                   <tr>
                     <td
@@ -529,13 +584,13 @@ export function ReportsView() {
                   </tr>
                 ) : (
                   exportModel.rows.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-[#FAFBF5]">
+                    <tr key={idx} className={idx % 2 === 1 ? 'bg-[#F4F7F0]' : 'bg-white'}>
                       {exportModel.columns.map((col) => (
                         <td
                           key={col.key}
-                          className={`px-4 py-3 ${
+                          className={`border border-[#DCE2D8] px-4 py-2.5 ${
                             row[col.key] === 'نقص' || row[col.key] === 'غائب'
-                              ? 'font-bold text-[#7D221A]'
+                              ? 'bg-[#FCF4F3] font-bold text-[#7D221A]'
                               : ''
                           }`}
                         >
@@ -559,7 +614,7 @@ export function ReportsView() {
               <img src={ROSA_LOGO_SRC} alt="عيادات روزا" className="h-full w-full scale-[1.09] object-cover" />
             </div>
             <div>
-              <h1 className="text-xl font-extrabold text-[#0B3F3A]">{exportModel.title}</h1>
+              <h1 className="text-xl font-bold text-[#0B3F3A]">{exportModel.title}</h1>
               <p className="mt-0.5 text-xs text-[#4E615C]">
                 {periodLabel} · {branchLabel}
               </p>
@@ -573,20 +628,20 @@ export function ReportsView() {
 
         <div className="mt-4 grid grid-cols-4 gap-3">
           {exportModel.summary.map((s) => (
-            <div key={s.label} className="rounded-lg border border-[#DCE2D8] p-3">
+            <div key={s.label} className="rosa-leaf-sm border border-[#E2E7DC] p-3">
               <div className="text-[11px] font-bold text-[#4E615C]">{s.label}</div>
-              <div className="mt-1 text-sm font-extrabold text-[#0B3F3A] tabular-nums">{s.value}</div>
+              <div className="mt-1 text-sm font-bold text-[#0B3F3A] tabular-nums">{s.value}</div>
             </div>
           ))}
         </div>
 
         <table className="mt-5 w-full border-collapse text-xs">
           <thead>
-            <tr className="bg-[#FAFBF5]">
+            <tr className="bg-[#F8F9F4]">
               {exportModel.columns.map((col) => (
                 <th
                   key={col.key}
-                  className="border border-[#DCE2D8] px-2.5 py-2 text-start font-extrabold text-[#0B3F3A]"
+                  className="border border-[#E2E7DC] px-2.5 py-2 text-start font-bold text-[#0B3F3A]"
                 >
                   {col.header}
                 </th>
@@ -598,7 +653,7 @@ export function ReportsView() {
               <tr>
                 <td
                   colSpan={exportModel.columns.length}
-                  className="border border-[#DCE2D8] px-4 py-6 text-center text-[#4E615C]"
+                  className="border border-[#E2E7DC] px-4 py-6 text-center text-[#4E615C]"
                 >
                   لا توجد بيانات في هذه الفترة.
                 </td>
@@ -607,7 +662,7 @@ export function ReportsView() {
               exportModel.rows.map((row, idx) => (
                 <tr key={idx}>
                   {exportModel.columns.map((col) => (
-                    <td key={col.key} className="border border-[#DCE2D8] px-2.5 py-1.5 text-[#0B3F3A]">
+                    <td key={col.key} className="border border-[#E2E7DC] px-2.5 py-1.5 text-[#0B3F3A]">
                       {row[col.key]}
                     </td>
                   ))}

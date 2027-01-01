@@ -1,4 +1,5 @@
 import type { Role } from '../types/domain';
+import { getCurrentLanguage, TRANSLATIONS } from './i18n';
 
 export interface RoleMeta {
   key: Role;
@@ -161,5 +162,11 @@ export const ROLES: Record<Role, RoleMeta> = {
 export const ROLE_LIST: RoleMeta[] = Object.values(ROLES);
 
 export function getRoleMeta(role: Role): RoleMeta {
-  return ROLES[role] || ROLES.reception;
+  const base = ROLES[role] || ROLES.reception;
+  const localized = TRANSLATIONS[getCurrentLanguage()].roles[base.key];
+  return {
+    ...base,
+    label: localized.label,
+    description: localized.description,
+  };
 }

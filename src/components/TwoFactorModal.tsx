@@ -64,7 +64,7 @@ export function TwoFactorModal() {
     const url = await QRCode.toDataURL(data.otpauthUri, {
       width: 220,
       margin: 1,
-      color: { dark: '#22304A', light: '#FFFFFF' },
+      color: { dark: '#0B3F3A', light: '#FFFFFF' },
     });
     setSecret(data.secret);
     setQrDataUrl(url);
@@ -215,40 +215,40 @@ export function TwoFactorModal() {
     : 0;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#FAFBFC] p-4">
-      <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 sm:p-8">
-        <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#EBF4F3] text-[#1F7A70]">
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F9F4] p-4">
+      <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-6 sm:p-8">
+        <div className="flex h-11 w-11 items-center justify-center rosa-leaf-sm bg-[#E7F0EC] text-[#0B3F3A]">
           <ShieldCheck className="h-5 w-5" />
         </div>
-        <h1 className="mt-4 text-lg font-semibold text-[#22304A]">التحقق بخطوتين (تطبيق المصادقة TOTP)</h1>
-        <p className="mt-1.5 text-xs leading-relaxed text-[#5C6B82]">
+        <h1 className="mt-4 text-lg font-semibold text-[#0B3F3A]">التحقق بخطوتين (تطبيق المصادقة TOTP)</h1>
+        <p className="mt-1.5 text-xs leading-relaxed text-[#4E615C]">
           {session.fullName} · {getRoleMeta(session.role).label} — حماية مجانية عبر Google
           Authenticator أو Microsoft Authenticator أو Authy.
         </p>
 
         {ephemeralMode && (
-          <div className="mt-3 rounded-lg border border-[#F4DFBE] bg-[#FFF9F0] px-3 py-2 text-[11px] leading-relaxed text-[#7A4B00]">
+          <div className="mt-3 rosa-leaf-sm border border-[#F4DFBE] bg-[#FFF9F0] px-3 py-2 text-[11px] leading-relaxed text-[#7A4B00]">
             تنبيه: على الخطة المجانية الحالية بدون قاعدة بيانات خادم خارجية، يُحفظ ربط TOTP في ذاكرة
             الخادم المؤقتة فقط ويُعاد ضبطه عند إعادة تشغيل الخادم.
           </div>
         )}
 
         {mode === 'loading' && (
-          <div className="mt-6 flex items-center justify-center gap-2 py-8 text-sm text-[#5C6B82]">
-            <RefreshCw className="h-4 w-4 animate-spin text-[#1F7A70]" />
+          <div className="mt-6 flex items-center justify-center gap-2 py-8 text-sm text-[#4E615C]">
+            <RefreshCw className="h-4 w-4 animate-spin text-[#0B3F3A]" />
             <span>جاري فحص حالة المصادقة...</span>
           </div>
         )}
 
         {mode === 'error' && (
           <div className="mt-5 space-y-4">
-            <p className="rounded-lg border border-[#F2B8B5] bg-[#FEF3F2] px-3.5 py-2.5 text-xs font-medium text-[#B42318]">
+            <p className="rosa-leaf-sm border border-[#F2B8B5] bg-[#FEF3F2] px-3.5 py-2.5 text-xs font-medium text-[#B42318]">
               {error || 'حدث خطأ أثناء تحميل التحقق بخطوتين.'}
             </p>
             <button
               type="button"
               onClick={checkStatus}
-              className="min-h-[42px] w-full rounded-lg bg-[#1F7A70] px-4 py-2 text-sm font-medium text-white hover:bg-[#186259] cursor-pointer"
+              className="min-h-[42px] w-full rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-sm font-medium text-white hover:bg-[#082F2B] cursor-pointer"
             >
               إعادة المحاولة
             </button>
@@ -257,14 +257,14 @@ export function TwoFactorModal() {
 
         {mode === 'locked' && (
           <div className="mt-5 space-y-4">
-            <div className="rounded-lg border border-[#F2B8B5] bg-[#FEF3F2] p-4 text-xs leading-relaxed text-[#B42318]">
+            <div className="rosa-leaf-sm border border-[#F2B8B5] bg-[#FEF3F2] p-4 text-xs leading-relaxed text-[#B42318]">
               تم قفل التحقق مؤقتاً بعد 5 محاولات خاطئة. حاول مرة أخرى بعد حوالي{' '}
               <span className="font-semibold tabular-nums">{lockedMinutesLeft}</span> دقيقة.
             </div>
             <button
               type="button"
               onClick={checkStatus}
-              className="min-h-[42px] w-full rounded-lg border border-[#E5EAF0] px-4 py-2 text-sm font-medium text-[#22304A] hover:bg-[#F3F6F9] cursor-pointer"
+              className="min-h-[42px] w-full rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-sm font-medium text-[#0B3F3A] hover:bg-[#ECEFE3] cursor-pointer"
             >
               تحديث الحالة
             </button>
@@ -273,27 +273,27 @@ export function TwoFactorModal() {
 
         {mode === 'setup' && (
           <form onSubmit={handleConfirmSetup} className="mt-5 space-y-4">
-            <div className="rounded-lg border border-[#E5EAF0] bg-[#FAFBFC] p-4 text-center">
-              <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-[#22304A]">
-                <Smartphone className="h-4 w-4 text-[#1F7A70]" />
+            <div className="rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] p-4 text-center">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-[#0B3F3A]">
+                <Smartphone className="h-4 w-4 text-[#0B3F3A]" />
                 <span>امسح الرمز داخل تطبيق المصادقة</span>
               </div>
               {qrDataUrl && (
                 <img
                   src={qrDataUrl}
                   alt="رمز QR لتطبيق المصادقة"
-                  className="mx-auto mt-3 h-44 w-44 rounded-lg border border-[#E5EAF0] bg-white p-2"
+                  className="mx-auto mt-3 h-44 w-44 rosa-leaf-sm border border-[#E2E7DC] bg-white p-2"
                 />
               )}
-              <div className="mt-3 text-[11px] text-[#5C6B82]">أو أدخل المفتاح السري يدوياً:</div>
-              <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-[#CFD8E3] bg-white px-3 py-2">
-                <code className="truncate font-mono text-xs text-[#22304A]" dir="ltr">
+              <div className="mt-3 text-[11px] text-[#4E615C]">أو أدخل المفتاح السري يدوياً:</div>
+              <div className="mt-1.5 flex items-center justify-between gap-2 rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 py-2">
+                <code className="truncate font-mono text-xs text-[#0B3F3A]" dir="ltr">
                   {secret}
                 </code>
                 <button
                   type="button"
                   onClick={() => copyText(secret, 'secret')}
-                  className="shrink-0 text-[#1F7A70] hover:text-[#186259] cursor-pointer"
+                  className="shrink-0 text-[#0B3F3A] hover:text-[#082F2B] cursor-pointer"
                   aria-label="نسخ المفتاح السري"
                 >
                   {copiedKey === 'secret' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -302,7 +302,7 @@ export function TwoFactorModal() {
             </div>
 
             <div>
-              <label htmlFor="totp-setup-code" className="block text-xs font-medium text-[#22304A]">
+              <label htmlFor="totp-setup-code" className="block text-xs font-medium text-[#0B3F3A]">
                 أدخل الرمز المكون من 6 أرقام لتفعيل الحماية
               </label>
               <input
@@ -315,7 +315,7 @@ export function TwoFactorModal() {
                 placeholder="000000"
                 dir="ltr"
                 autoComplete="one-time-code"
-                className="mt-1.5 h-12 w-full rounded-lg border border-[#CFD8E3] bg-white px-4 text-center text-xl font-semibold tracking-[0.4em] text-[#22304A] tabular-nums focus:border-[#1F7A70] focus:outline-none"
+                className="mt-1.5 h-12 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-4 text-center text-xl font-semibold tracking-[0.4em] text-[#0B3F3A] tabular-nums focus:border-[#0B3F3A] focus:outline-none"
               />
             </div>
 
@@ -324,7 +324,7 @@ export function TwoFactorModal() {
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[44px] w-full rounded-lg bg-[#1F7A70] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#186259] disabled:opacity-60 cursor-pointer"
+              className="min-h-[44px] w-full rosa-leaf-btn bg-[#0B3F3A] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#082F2B] disabled:opacity-60 cursor-pointer"
             >
               {submitting ? 'جاري التفعيل...' : 'تفعيل المصادقة والدخول'}
             </button>
@@ -333,19 +333,19 @@ export function TwoFactorModal() {
 
         {mode === 'recovery_codes' && (
           <div className="mt-5 space-y-4">
-            <div className="rounded-lg border border-[#D8E9E6] bg-[#F2F8F7] p-4">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1F7A70]">
+            <div className="rosa-leaf-sm border border-[#D8E9E6] bg-[#F2F8F7] p-4">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0B3F3A]">
                 <KeyRound className="h-4 w-4" />
                 <span>احفظ رموز الاسترداد لمرة واحدة (تُعرض الآن فقط)</span>
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#5C6B82]">
+              <p className="mt-1 text-[11px] leading-relaxed text-[#4E615C]">
                 استخدم أياً منها للدخول إذا فقدت هاتفك. كل رمز يعمل مرة واحدة فقط ومخزّن مشفّراً.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2" dir="ltr">
                 {recoveryCodes.map((rc) => (
                   <div
                     key={rc}
-                    className="rounded border border-[#CFD8E3] bg-white px-2.5 py-1.5 text-center font-mono text-xs font-medium text-[#22304A]"
+                    className="rounded border border-[#C3CCC0] bg-white px-2.5 py-1.5 text-center font-mono text-xs font-medium text-[#0B3F3A]"
                   >
                     {rc}
                   </div>
@@ -354,7 +354,7 @@ export function TwoFactorModal() {
               <button
                 type="button"
                 onClick={() => copyText(recoveryCodes.join('\n'), 'codes')}
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#1F7A70] hover:underline cursor-pointer"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0B3F3A] hover:underline cursor-pointer"
               >
                 {copiedKey === 'codes' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copiedKey === 'codes' ? 'تم النسخ' : 'نسخ جميع الرموز'}</span>
@@ -363,7 +363,7 @@ export function TwoFactorModal() {
             <button
               type="button"
               onClick={() => markTwoFactorVerified(pendingToken)}
-              className="min-h-[44px] w-full rounded-lg bg-[#1F7A70] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#186259] cursor-pointer"
+              className="min-h-[44px] w-full rosa-leaf-btn bg-[#0B3F3A] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#082F2B] cursor-pointer"
             >
               حفظت الرموز، دخول الآن
             </button>
@@ -373,7 +373,7 @@ export function TwoFactorModal() {
         {mode === 'verify' && (
           <form onSubmit={handleVerify} className="mt-5 space-y-4">
             <div>
-              <label htmlFor="totp-verify-code" className="block text-xs font-medium text-[#22304A]">
+              <label htmlFor="totp-verify-code" className="block text-xs font-medium text-[#0B3F3A]">
                 {useRecovery
                   ? 'رمز الاسترداد (يُستخدم مرة واحدة)'
                   : 'رمز التحقق من تطبيق المصادقة (6 أرقام)'}
@@ -394,7 +394,7 @@ export function TwoFactorModal() {
                 placeholder={useRecovery ? 'XXXX-XXXX' : '000000'}
                 dir="ltr"
                 autoComplete="one-time-code"
-                className={`mt-1.5 h-12 w-full rounded-lg border border-[#CFD8E3] bg-white px-4 text-center font-semibold text-[#22304A] focus:border-[#1F7A70] focus:outline-none ${
+                className={`mt-1.5 h-12 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-4 text-center font-semibold text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none ${
                   useRecovery ? 'font-mono text-base tracking-widest' : 'text-xl tracking-[0.4em] tabular-nums'
                 }`}
               />
@@ -405,7 +405,7 @@ export function TwoFactorModal() {
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[44px] w-full rounded-lg bg-[#1F7A70] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#186259] disabled:opacity-60 cursor-pointer"
+              className="min-h-[44px] w-full rosa-leaf-btn bg-[#0B3F3A] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#082F2B] disabled:opacity-60 cursor-pointer"
             >
               {submitting ? 'جاري التحقق...' : 'تأكيد الدخول'}
             </button>
@@ -417,18 +417,18 @@ export function TwoFactorModal() {
                 setCode('');
                 setError('');
               }}
-              className="w-full text-center text-xs font-medium text-[#1F7A70] hover:underline cursor-pointer"
+              className="w-full text-center text-xs font-medium text-[#0B3F3A] hover:underline cursor-pointer"
             >
               {useRecovery ? 'العودة لرمز تطبيق المصادقة' : 'فقدت الهاتف؟ استخدم رمز استرداد'}
             </button>
           </form>
         )}
 
-        <div className="mt-5 flex items-center justify-end border-t border-[#E5EAF0] pt-4 text-xs">
+        <div className="mt-5 flex items-center justify-end border-t border-[#E2E7DC] pt-4 text-xs">
           <button
             type="button"
             onClick={logout}
-            className="inline-flex items-center gap-1.5 text-[#5C6B82] hover:text-[#22304A] cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[#4E615C] hover:text-[#0B3F3A] cursor-pointer"
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>تبديل الحساب</span>

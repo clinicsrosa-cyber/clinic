@@ -164,13 +164,14 @@ service cloud.firestore {
 
     function isValidBranch(data, centerId) {
       return data.keys().hasAll(['centerId', 'name', 'code', 'city', 'phone', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
-        && data.keys().hasOnly(['centerId', 'name', 'code', 'city', 'address', 'phone', 'hours', 'roomsCount', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'name', 'code', 'city', 'address', 'phone', 'whatsappPhones', 'hours', 'roomsCount', 'isActive', 'createdAt', 'updatedAt', 'createdBy'])
         && data.centerId == centerId
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
         && data.code is string && data.code.size() >= 2 && data.code.size() <= 20
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
         && isValidOptionalString(data, 'address', 240)
         && isValidPhone(data.phone)
+        && isValidOptionalString(data, 'whatsappPhones', 240)
         && isValidOptionalString(data, 'hours', 120)
         && (!('roomsCount' in data) || (data.roomsCount is int && data.roomsCount >= 0 && data.roomsCount <= 200))
         && data.isActive is bool
@@ -200,14 +201,13 @@ service cloud.firestore {
 
     function isValidPatient(data, centerId) {
       return data.keys().hasAll(['centerId', 'branchId', 'fileNo', 'fullName', 'phone', 'gender', 'status', 'createdAt', 'updatedAt', 'createdBy'])
-        && data.keys().hasOnly(['centerId', 'branchId', 'fileNo', 'fullName', 'phone', 'secondaryPhone', 'nationalIdLast4', 'gender', 'birthDate', 'city', 'source', 'offerId', 'offerName', 'whatsappConsent', 'whatsappConsentAt', 'emergencyName', 'emergencyPhone', 'notes', 'status', 'mergedIntoId', 'hasActiveContraindication', 'hasSignedPrivacyConsent', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'fileNo', 'fullName', 'phone', 'secondaryPhone', 'gender', 'birthDate', 'city', 'source', 'offerId', 'offerName', 'whatsappConsent', 'whatsappConsentAt', 'emergencyName', 'emergencyPhone', 'notes', 'status', 'mergedIntoId', 'hasActiveContraindication', 'hasSignedPrivacyConsent', 'walletBalancePiasters', 'lastLedgerEntryId', 'createdAt', 'updatedAt', 'createdBy'])
         && data.centerId == centerId
         && isValidId(data.branchId)
         && data.fileNo is string && data.fileNo.size() >= 3 && data.fileNo.size() <= 32
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
         && data.phone is string && data.phone.matches('^\\+201[0125][0-9]{8}$')
         && isValidOptionalString(data, 'secondaryPhone', 20)
-        && isValidOptionalString(data, 'nationalIdLast4', 4)
         && data.gender in ['female', 'male']
         && isValidOptionalString(data, 'birthDate', 12)
         && isValidOptionalString(data, 'city', 80)
@@ -223,6 +223,8 @@ service cloud.firestore {
         && isValidOptionalString(data, 'mergedIntoId', 128)
         && (!('hasActiveContraindication' in data) || data.hasActiveContraindication is bool)
         && (!('hasSignedPrivacyConsent' in data) || data.hasSignedPrivacyConsent is bool)
+        && (!('walletBalancePiasters' in data) || (data.walletBalancePiasters is int && data.walletBalancePiasters >= 0 && data.walletBalancePiasters <= 1000000000))
+        && isValidOptionalString(data, 'lastLedgerEntryId', 128)
         && data.createdBy is string && data.createdBy.size() <= 128;
     }
 
@@ -345,20 +347,80 @@ service cloud.firestore {
 
     function isValidPatientCard(data, centerId) {
       return data.keys().hasAll(['centerId', 'branchId', 'patientId', 'patientName', 'fileNo', 'token', 'tokenHash', 'status', 'issuedAt', 'createdAt', 'updatedAt', 'createdBy'])
-        && data.keys().hasOnly(['centerId', 'branchId', 'patientId', 'patientName', 'fileNo', 'token', 'tokenHash', 'status', 'issuedAt', 'revokedAt', 'revokedBy', 'revokeReason', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['centerId', 'branchId', 'cardNumber', 'batchId', 'patientId', 'patientName', 'fileNo', 'token', 'tokenHash', 'status', 'issuedAt', 'linkedAt', 'linkedBy', 'revokedAt', 'revokedBy', 'revokeReason', 'createdAt', 'updatedAt', 'createdBy'])
         && data.centerId == centerId
         && isValidId(data.branchId)
-        && isValidId(data.patientId)
-        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
-        && data.fileNo is string && data.fileNo.size() >= 3 && data.fileNo.size() <= 32
+        && (!('cardNumber' in data) || (data.cardNumber is string && data.cardNumber.matches('^ROSA-[0-9]{4,8}$')))
+        && isValidOptionalString(data, 'batchId', 128)
         && data.token is string && data.token.matches('^itq_card_[a-f0-9]{24}$')
         && data.tokenHash is string && data.tokenHash.size() >= 16 && data.tokenHash.size() <= 128
-        && data.status in ['active', 'revoked']
+        && data.status in ['available', 'linked', 'cancelled', 'active', 'revoked']
+        && (
+          (data.status == 'available'
+            && data.patientId == ''
+            && data.patientName == ''
+            && data.fileNo == '')
+          || (data.status in ['linked', 'active']
+            && isValidId(data.patientId)
+            && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+            && data.fileNo is string && data.fileNo.size() >= 3 && data.fileNo.size() <= 32)
+          || (data.status in ['cancelled', 'revoked']
+            && data.patientId is string && data.patientId.size() <= 128
+            && data.patientName is string && data.patientName.size() <= 120
+            && data.fileNo is string && data.fileNo.size() <= 32)
+        )
         && isValidOptionalString(data, 'issuedAt', 40)
+        && isValidOptionalString(data, 'linkedAt', 40)
+        && isValidOptionalString(data, 'linkedBy', 128)
         && isValidOptionalString(data, 'revokedAt', 40)
         && isValidOptionalString(data, 'revokedBy', 128)
         && isValidOptionalString(data, 'revokeReason', 200)
         && data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function patientPath(cId, pId) {
+      return /databases/$(database)/documents/centers/$(cId)/patients/$(pId);
+    }
+
+    function patientLedgerPath(cId, eId) {
+      return /databases/$(database)/documents/centers/$(cId)/patientLedger/$(eId);
+    }
+
+    function isValidPatientBalanceLedgerLink(cId, pId, afterData, beforeData) {
+      let oldBal = beforeData.get('walletBalancePiasters', 0);
+      let newBal = afterData.get('walletBalancePiasters', 0);
+      let entryId = afterData.get('lastLedgerEntryId', '');
+      let lPath = patientLedgerPath(cId, entryId);
+      let entry = getAfter(lPath).data;
+      return newBal is int
+        && newBal >= 0
+        && entryId is string
+        && isValidId(entryId)
+        && (!('lastLedgerEntryId' in beforeData) || entryId != beforeData.lastLedgerEntryId)
+        && !exists(lPath)
+        && existsAfter(lPath)
+        && entry.centerId == cId
+        && entry.branchId == beforeData.branchId
+        && entry.patientId == pId
+        && entry.balanceBeforePiasters == oldBal
+        && entry.balanceAfterPiasters == newBal
+        && entry.amountPiasters is int && entry.amountPiasters > 0
+        && entry.createdAt == request.time
+        && entry.createdBy == request.auth.uid
+        && (
+          (entry.type == 'deposit'
+            && hasRole(cId, ['system_admin', 'branch_manager', 'reception'])
+            && entry.signedDeltaPiasters == entry.amountPiasters
+            && newBal == oldBal + entry.amountPiasters)
+          || (entry.type == 'invoice_deduction'
+            && hasRole(cId, ['system_admin', 'branch_manager', 'reception'])
+            && entry.signedDeltaPiasters == -entry.amountPiasters
+            && newBal == oldBal - entry.amountPiasters)
+          || (entry.type == 'refund'
+            && isManagement(cId)
+            && entry.signedDeltaPiasters == -entry.amountPiasters
+            && newBal == oldBal - entry.amountPiasters)
+        );
     }
 
     function isValidAuditLog(data, centerId) {
@@ -546,7 +608,7 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // 3. Patients (no hard delete; soft merge only; branch-locked updates for non-admins)
+      // 3. Patients (no hard delete; soft merge only; branch-locked updates; walletBalancePiasters ONLY via atomic patientLedger entry)
       match /patients/{patientId} {
         allow get: if isValidId(centerId) && isValidId(patientId) && (
           isSystemAdmin(centerId)
@@ -560,6 +622,8 @@ service cloud.firestore {
           && isValidId(patientId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
           && isValidPatient(incoming(), centerId)
+          && (!('walletBalancePiasters' in incoming()) || incoming().walletBalancePiasters == 0)
+          && !('lastLedgerEntryId' in incoming())
           && inSameBranch(centerId, incoming().branchId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -572,10 +636,20 @@ service cloud.firestore {
           && incoming().createdBy == existing().createdBy
           && incoming().updatedAt == request.time
           && (
-            isSystemAdmin(centerId)
-            || (hasRole(centerId, ['branch_manager', 'reception', 'doctor']) && inSameBranch(centerId, existing().branchId))
-            || (hasRole(centerId, ['specialist']) && inSameBranch(centerId, existing().branchId)
-                && incoming().diff(existing()).affectedKeys().hasOnly(['hasActiveContraindication', 'hasSignedPrivacyConsent', 'updatedAt']))
+            // Mode A: Atomic wallet balance change (STRICTLY paired with a brand-new patientLedger entry; NO manual edits by ANY role)
+            (incoming().get('walletBalancePiasters', 0) != existing().get('walletBalancePiasters', 0)
+              && inSameBranch(centerId, existing().branchId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['walletBalancePiasters', 'lastLedgerEntryId', 'updatedAt'])
+              && isValidPatientBalanceLedgerLink(centerId, patientId, incoming(), existing()))
+            // Mode B: Non-balance update (walletBalancePiasters & lastLedgerEntryId strictly untouched)
+            || (incoming().get('walletBalancePiasters', 0) == existing().get('walletBalancePiasters', 0)
+              && incoming().get('lastLedgerEntryId', '') == existing().get('lastLedgerEntryId', '')
+              && (
+                isSystemAdmin(centerId)
+                || (hasRole(centerId, ['branch_manager', 'reception', 'doctor']) && inSameBranch(centerId, existing().branchId))
+                || (hasRole(centerId, ['specialist']) && inSameBranch(centerId, existing().branchId)
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['hasActiveContraindication', 'hasSignedPrivacyConsent', 'updatedAt']))
+              ))
           );
         allow delete: if false;
       }
@@ -726,7 +800,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // 6d. Patient QR Cards (Phase 2A — opaque revocable token, zero PII, no hard delete, inventory denied)
+      // 6d. Membership & Patient QR Cards (unique sequential ROSA-xxxx doc ID, opaque token, ZERO dual-patient linking, terminal cancel/revoke)
       match /patientCards/{cardId} {
         allow get: if isValidId(centerId) && isValidId(cardId) && (
           isSystemAdmin(centerId)
@@ -738,30 +812,104 @@ service cloud.firestore {
         );
         allow create: if isValidId(centerId)
           && isValidId(cardId)
-          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
           && isValidPatientCard(incoming(), centerId)
-          && incoming().status == 'active'
           && inSameBranch(centerId, incoming().branchId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && incoming().createdBy == request.auth.uid;
+          && incoming().createdBy == request.auth.uid
+          && (
+            // Batch-issued pre-printed AVAILABLE card (management only; docId MUST match card_ROSA-xxxx for guaranteed uniqueness)
+            (isManagement(centerId)
+              && incoming().status == 'available'
+              && ('cardNumber' in incoming())
+              && cardId == 'card_' + incoming().cardNumber
+              && ('batchId' in incoming()) && isValidId(incoming().batchId)
+              && incoming().patientId == ''
+              && incoming().patientName == ''
+              && incoming().fileNo == '')
+            // Legacy direct active card for a single existing patient
+            || (hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
+              && incoming().status == 'active'
+              && isValidId(incoming().patientId)
+              && existsAfter(patientPath(centerId, incoming().patientId)))
+          );
         allow update: if isValidId(centerId)
           && isValidId(cardId)
           && isValidPatientCard(incoming(), centerId)
           && inSameBranch(centerId, existing().branchId)
-          && existing().status == 'active'
+          && existing().status in ['available', 'linked', 'active']
           && incoming().token == existing().token
           && incoming().tokenHash == existing().tokenHash
+          && incoming().get('cardNumber', '') == existing().get('cardNumber', '')
+          && incoming().get('batchId', '') == existing().get('batchId', '')
+          && incoming().branchId == existing().branchId
           && incoming().createdAt == existing().createdAt
           && incoming().createdBy == existing().createdBy
           && incoming().updatedAt == request.time
           && (
+            // Mode A: Cancel / revoke a lost or damaged card (terminal state — cannot be re-linked)
             (hasRole(centerId, ['system_admin', 'branch_manager', 'reception', 'doctor'])
-              && incoming().status == 'revoked'
+              && incoming().status in ['cancelled', 'revoked']
+              && incoming().patientId == existing().patientId
               && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedAt', 'revokedBy', 'revokeReason', 'updatedAt']))
+            // Mode B: Link an AVAILABLE card to a patient atomically (NEVER allowed on an already linked/active card!)
             || (hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
-                && incoming().diff(existing()).affectedKeys().hasOnly(['patientId', 'patientName', 'fileNo', 'updatedAt']))
+              && existing().status == 'available'
+              && existing().patientId == ''
+              && incoming().status == 'linked'
+              && isValidId(incoming().patientId)
+              && existsAfter(patientPath(centerId, incoming().patientId))
+              && getAfter(patientPath(centerId, incoming().patientId)).data.branchId == existing().branchId
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'patientId', 'patientName', 'fileNo', 'linkedAt', 'linkedBy', 'updatedAt']))
           );
+        allow delete: if false;
+      }
+
+      // 6d-2. Card Issuance Batches (immutable records; management creates; non-inventory reads)
+      match /cardBatches/{batchId} {
+        allow get: if isValidId(centerId) && isValidId(batchId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, existing().branchId))
+        );
+        allow list: if isValidId(centerId) && (
+          isSystemAdmin(centerId)
+          || (hasRole(centerId, ['branch_manager', 'reception', 'doctor', 'specialist']) && inSameBranch(centerId, resource.data.branchId))
+        );
+        allow create: if isValidId(centerId)
+          && isValidId(batchId)
+          && isManagement(centerId)
+          && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().count is int && incoming().count >= 1 && incoming().count <= 200
+          && incoming().startSeq is int && incoming().startSeq >= 1
+          && incoming().endSeq is int && incoming().endSeq == incoming().startSeq + incoming().count - 1
+          && incoming().startCardNumber is string && incoming().startCardNumber.matches('^ROSA-[0-9]{4,8}$')
+          && incoming().endCardNumber is string && incoming().endCardNumber.matches('^ROSA-[0-9]{4,8}$');
+        allow update, delete: if false;
+      }
+
+      // 6d-3. Sequential Membership Card Counter (strictly monotonic; management only)
+      match /counters/{counterId} {
+        allow get: if isValidId(centerId) && counterId == 'membershipCards' && isActiveStaff(centerId);
+        allow list: if false;
+        allow create: if isValidId(centerId)
+          && counterId == 'membershipCards'
+          && isManagement(centerId)
+          && incoming().keys().hasAll(['centerId', 'nextSeq', 'updatedAt', 'createdBy'])
+          && incoming().keys().hasOnly(['centerId', 'nextSeq', 'updatedAt', 'createdBy'])
+          && incoming().centerId == centerId
+          && incoming().nextSeq is int && incoming().nextSeq >= 1 && incoming().nextSeq <= 10000000
+          && incoming().updatedAt == request.time
+          && incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(centerId)
+          && counterId == 'membershipCards'
+          && isManagement(centerId)
+          && incoming().centerId == centerId
+          && incoming().nextSeq is int
+          && incoming().nextSeq > existing().nextSeq
+          && incoming().nextSeq <= existing().nextSeq + 200
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['nextSeq', 'updatedAt']);
         allow delete: if false;
       }
 
@@ -1394,6 +1542,52 @@ service cloud.firestore {
           && ref.createdBy == request.auth.uid;
       }
 
+      function isValidDrawerWalletDepositLink(cId, drwId, afterData, beforeData) {
+        let entryId = afterData.lastMovementId;
+        let lPath = patientLedgerPath(cId, entryId);
+        let entry = getAfter(lPath).data;
+        let cashDelta = afterData.cashPaymentsPiasters - beforeData.cashPaymentsPiasters;
+        let visaDelta = afterData.visaTotalPiasters - beforeData.visaTotalPiasters;
+        return afterData.lastMovementType == 'wallet_deposit'
+          && entryId is string
+          && isValidId(entryId)
+          && (!('lastMovementId' in beforeData) || entryId != beforeData.lastMovementId)
+          && !exists(lPath)
+          && existsAfter(lPath)
+          && entry.centerId == cId
+          && entry.branchId == beforeData.branchId
+          && entry.type == 'deposit'
+          && entry.get('cashDrawerId', '') == drwId
+          && entry.createdAt == request.time
+          && entry.createdBy == request.auth.uid
+          && (
+            (entry.method == 'cash' && cashDelta == entry.amountPiasters && visaDelta == 0)
+            || (entry.method == 'visa' && visaDelta == entry.amountPiasters && cashDelta == 0)
+          );
+      }
+
+      function isValidDrawerWalletRefundLink(cId, drwId, afterData, beforeData) {
+        let entryId = afterData.lastMovementId;
+        let lPath = patientLedgerPath(cId, entryId);
+        let entry = getAfter(lPath).data;
+        let delta = afterData.cashRefundsPiasters - beforeData.cashRefundsPiasters;
+        return afterData.lastMovementType == 'wallet_refund'
+          && delta > 0
+          && entryId is string
+          && isValidId(entryId)
+          && (!('lastMovementId' in beforeData) || entryId != beforeData.lastMovementId)
+          && !exists(lPath)
+          && existsAfter(lPath)
+          && entry.centerId == cId
+          && entry.branchId == beforeData.branchId
+          && entry.type == 'refund'
+          && entry.method == 'cash'
+          && entry.get('cashDrawerId', '') == drwId
+          && entry.amountPiasters == delta
+          && entry.createdAt == request.time
+          && entry.createdBy == request.auth.uid;
+      }
+
       function isValidDrawerExpenseLink(cId, drwId, afterData, beforeData) {
         let expId = afterData.lastMovementId;
         let ePath = expensePath(cId, expId);
@@ -1515,7 +1709,7 @@ service cloud.firestore {
       }
 
       match /payments/{paymentId} {
-        // Append-only payment ledger — MUST atomically pair with invoice (+ optional drawer & installment).
+        // Append-only payment ledger — MUST atomically pair with invoice (+ optional drawer/installment; OR walletLedgerId for wallet payments).
         allow get: if isValidId(centerId) && isValidId(paymentId)
           && hasRole(centerId, ['system_admin', 'branch_manager', 'reception']) && inSameBranch(centerId, existing().branchId);
         allow list: if isValidId(centerId)
@@ -1525,7 +1719,7 @@ service cloud.firestore {
           && isValidBaseRecord(incoming(), centerId) && inSameBranch(centerId, incoming().branchId)
           && incoming().invoiceId is string && isValidId(incoming().invoiceId)
           && incoming().patientId is string && isValidId(incoming().patientId)
-          && incoming().method in ['cash', 'visa']
+          && incoming().method in ['cash', 'visa', 'wallet']
           && incoming().amountPiasters is int && incoming().amountPiasters > 0
           && exists(invoicePath(centerId, incoming().invoiceId))
           && get(invoicePath(centerId, incoming().invoiceId)).data.branchId == incoming().branchId
@@ -1538,10 +1732,27 @@ service cloud.firestore {
           && getAfter(invoicePath(centerId, incoming().invoiceId)).data.remainingPiasters == getAfter(invoicePath(centerId, incoming().invoiceId)).data.totalPiasters - getAfter(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters
           && getAfter(invoicePath(centerId, incoming().invoiceId)).data.updatedAt == request.time
           && (
+            incoming().method != 'wallet'
+            || (
+              (!('cashDrawerId' in incoming()) || incoming().cashDrawerId == '')
+              && incoming().get('walletLedgerId', '') is string
+              && isValidId(incoming().get('walletLedgerId', ''))
+              && !exists(patientLedgerPath(centerId, incoming().walletLedgerId))
+              && existsAfter(patientLedgerPath(centerId, incoming().walletLedgerId))
+              && getAfter(patientLedgerPath(centerId, incoming().walletLedgerId)).data.type == 'invoice_deduction'
+              && getAfter(patientLedgerPath(centerId, incoming().walletLedgerId)).data.patientId == incoming().patientId
+              && getAfter(patientLedgerPath(centerId, incoming().walletLedgerId)).data.invoiceId == incoming().invoiceId
+              && getAfter(patientLedgerPath(centerId, incoming().walletLedgerId)).data.amountPiasters == incoming().amountPiasters
+              && getAfter(patientLedgerPath(centerId, incoming().walletLedgerId)).data.createdAt == request.time
+              && getAfter(patientLedgerPath(centerId, incoming().walletLedgerId)).data.createdBy == request.auth.uid
+            )
+          )
+          && (
             !('cashDrawerId' in incoming())
             || incoming().cashDrawerId == ''
             || (
-              incoming().cashDrawerId is string
+              incoming().method in ['cash', 'visa']
+              && incoming().cashDrawerId is string
               && isValidId(incoming().cashDrawerId)
               && exists(drawerPath(centerId, incoming().cashDrawerId))
               && get(drawerPath(centerId, incoming().cashDrawerId)).data.branchId == incoming().branchId
@@ -1565,6 +1776,85 @@ service cloud.firestore {
               && getAfter(installmentPath(centerId, incoming().installmentId)).data.paidPiasters <= get(installmentPath(centerId, incoming().installmentId)).data.amountPiasters
               && getAfter(installmentPath(centerId, incoming().installmentId)).data.updatedAt == request.time
             )
+          );
+        allow update, delete: if false;
+      }
+
+      // 12b. Patient Balance Wallet Ledger (strictly append-only; paired atomically with patient.walletBalancePiasters + drawer/invoice)
+      match /patientLedger/{entryId} {
+        allow get: if isValidId(centerId) && isValidId(entryId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && inSameBranch(centerId, existing().branchId);
+        allow list: if isValidId(centerId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && inSameBranch(centerId, resource.data.branchId);
+        allow create: if isValidId(centerId) && isValidId(entryId)
+          && hasRole(centerId, ['system_admin', 'branch_manager', 'reception'])
+          && isValidBaseRecord(incoming(), centerId)
+          && inSameBranch(centerId, incoming().branchId)
+          && incoming().patientId is string && isValidId(incoming().patientId)
+          && incoming().type in ['deposit', 'invoice_deduction', 'refund']
+          && incoming().method in ['cash', 'visa', 'wallet']
+          && incoming().amountPiasters is int && incoming().amountPiasters > 0
+          && incoming().signedDeltaPiasters is int
+          && incoming().balanceBeforePiasters is int && incoming().balanceBeforePiasters >= 0
+          && incoming().balanceAfterPiasters is int && incoming().balanceAfterPiasters >= 0
+          && incoming().entryDate is string && incoming().entryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && exists(patientPath(centerId, incoming().patientId))
+          && get(patientPath(centerId, incoming().patientId)).data.branchId == incoming().branchId
+          && get(patientPath(centerId, incoming().patientId)).data.get('walletBalancePiasters', 0) == incoming().balanceBeforePiasters
+          && getAfter(patientPath(centerId, incoming().patientId)).data.walletBalancePiasters == incoming().balanceAfterPiasters
+          && getAfter(patientPath(centerId, incoming().patientId)).data.lastLedgerEntryId == entryId
+          && getAfter(patientPath(centerId, incoming().patientId)).data.updatedAt == request.time
+          && (
+            // Deposit (cash or visa) -> MUST enter an open cash drawer when cash (and updates drawer when provided for visa)
+            (incoming().type == 'deposit'
+              && incoming().method in ['cash', 'visa']
+              && incoming().signedDeltaPiasters == incoming().amountPiasters
+              && incoming().balanceAfterPiasters == incoming().balanceBeforePiasters + incoming().amountPiasters
+              && (
+                (incoming().method == 'visa' && (!('cashDrawerId' in incoming()) || incoming().cashDrawerId == ''))
+                || (incoming().get('cashDrawerId', '') is string
+                  && isValidId(incoming().get('cashDrawerId', ''))
+                  && exists(drawerPath(centerId, incoming().cashDrawerId))
+                  && get(drawerPath(centerId, incoming().cashDrawerId)).data.branchId == incoming().branchId
+                  && get(drawerPath(centerId, incoming().cashDrawerId)).data.status == 'open'
+                  && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementId == entryId
+                  && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementType == 'wallet_deposit'
+                  && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.updatedAt == request.time)
+              ))
+            // Invoice deduction (wallet) -> MUST atomically reduce balance AND link to a matching invoice update
+            || (incoming().type == 'invoice_deduction'
+              && incoming().method == 'wallet'
+              && incoming().signedDeltaPiasters == -incoming().amountPiasters
+              && incoming().amountPiasters <= incoming().balanceBeforePiasters
+              && incoming().balanceAfterPiasters == incoming().balanceBeforePiasters - incoming().amountPiasters
+              && incoming().get('invoiceId', '') is string && isValidId(incoming().get('invoiceId', ''))
+              && exists(invoicePath(centerId, incoming().invoiceId))
+              && get(invoicePath(centerId, incoming().invoiceId)).data.branchId == incoming().branchId
+              && get(invoicePath(centerId, incoming().invoiceId)).data.patientId == incoming().patientId
+              && getAfter(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters == get(invoicePath(centerId, incoming().invoiceId)).data.paidPiasters + incoming().amountPiasters
+              && getAfter(invoicePath(centerId, incoming().invoiceId)).data.updatedAt == request.time)
+            // Refund (management only) -> NEVER negative; cash refund requires open cash drawer
+            || (incoming().type == 'refund'
+              && isManagement(centerId)
+              && incoming().method in ['cash', 'visa']
+              && incoming().signedDeltaPiasters == -incoming().amountPiasters
+              && incoming().amountPiasters <= incoming().balanceBeforePiasters
+              && incoming().balanceAfterPiasters == incoming().balanceBeforePiasters - incoming().amountPiasters
+              && (
+                (incoming().method == 'visa' && (!('cashDrawerId' in incoming()) || incoming().cashDrawerId == ''))
+                || (incoming().method == 'cash'
+                  && incoming().get('cashDrawerId', '') is string
+                  && isValidId(incoming().get('cashDrawerId', ''))
+                  && exists(drawerPath(centerId, incoming().cashDrawerId))
+                  && get(drawerPath(centerId, incoming().cashDrawerId)).data.branchId == incoming().branchId
+                  && get(drawerPath(centerId, incoming().cashDrawerId)).data.status == 'open'
+                  && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementId == entryId
+                  && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.lastMovementType == 'wallet_refund'
+                  && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.cashRefundsPiasters == get(drawerPath(centerId, incoming().cashDrawerId)).data.cashRefundsPiasters + incoming().amountPiasters
+                  && getAfter(drawerPath(centerId, incoming().cashDrawerId)).data.updatedAt == request.time)
+              ))
           );
         allow update, delete: if false;
       }
@@ -1655,6 +1945,16 @@ service cloud.firestore {
                 'lastMovementId', 'lastMovementType', 'updatedAt'
               ])
               && isValidDrawerPaymentLink(centerId, drawerId, incoming(), existing()))
+            // Mode A2: Wallet deposit movement (cash or visa) matched to new patientLedger deposit doc
+            || (existing().status == 'open'
+              && incoming().status == 'open'
+              && incoming().cashRefundsPiasters == existing().cashRefundsPiasters
+              && incoming().cashExpensesPiasters == existing().cashExpensesPiasters
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'cashPaymentsPiasters', 'visaTotalPiasters', 'expectedCashPiasters',
+                'lastMovementId', 'lastMovementType', 'updatedAt'
+              ])
+              && isValidDrawerWalletDepositLink(centerId, drawerId, incoming(), existing()))
             // Mode B: Cash refund movement matched to new refund doc (management only)
             || (isManagement(centerId)
               && existing().status == 'open'
@@ -1667,6 +1967,18 @@ service cloud.firestore {
                 'lastMovementId', 'lastMovementType', 'updatedAt'
               ])
               && isValidDrawerRefundLink(centerId, drawerId, incoming(), existing()))
+            // Mode B2: Cash wallet refund movement matched to new patientLedger refund doc (management only)
+            || (isManagement(centerId)
+              && existing().status == 'open'
+              && incoming().status == 'open'
+              && incoming().cashPaymentsPiasters == existing().cashPaymentsPiasters
+              && incoming().visaTotalPiasters == existing().visaTotalPiasters
+              && incoming().cashExpensesPiasters == existing().cashExpensesPiasters
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'cashRefundsPiasters', 'expectedCashPiasters',
+                'lastMovementId', 'lastMovementType', 'updatedAt'
+              ])
+              && isValidDrawerWalletRefundLink(centerId, drawerId, incoming(), existing()))
             // Mode C: Cash expense movement matched to new expense doc (management only)
             || (isManagement(centerId)
               && existing().status == 'open'

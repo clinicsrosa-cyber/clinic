@@ -1,3 +1,4 @@
+import { useI18n } from './context/I18nContext';
 import { ItqanProvider, useItqan } from './context/ItqanContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginView } from './components/LoginView';
@@ -6,11 +7,12 @@ import { AppShell } from './components/AppShell';
 
 function AppRouter() {
   const { authReady, session } = useItqan();
+  const { t } = useI18n();
 
   if (!authReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAFBF5] text-sm font-bold text-[#0B3F3A]">
-        جاري تحميل عيادات روزا...
+        {t.meta.loading}
       </div>
     );
   }

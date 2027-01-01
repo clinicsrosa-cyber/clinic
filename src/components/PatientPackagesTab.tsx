@@ -20,10 +20,10 @@ interface Props {
 }
 
 const STATUS_STYLE: Record<PatientPackageStatus, { label: string; className: string }> = {
-  active: { label: 'نشطة', className: 'bg-[#EBF4F3] text-[#1F7A70]' },
-  frozen: { label: 'مجمّدة', className: 'bg-[#EEF2F8] text-[#22304A]' },
+  active: { label: 'نشطة', className: 'bg-[#E7F0EC] text-[#0B3F3A]' },
+  frozen: { label: 'مجمّدة', className: 'bg-[#EEF2F8] text-[#0B3F3A]' },
   expired: { label: 'منتهية', className: 'bg-[#FDF3F2] text-[#912018]' },
-  completed: { label: 'مكتملة', className: 'bg-[#F1F4F8] text-[#5C6B82]' },
+  completed: { label: 'مكتملة', className: 'bg-[#F1F4F8] text-[#4E615C]' },
   cancelled: { label: 'ملغاة', className: 'bg-[#F5F7FA] text-[#8896AA]' },
 };
 
@@ -211,8 +211,8 @@ export function PatientPackagesTab({ patient }: Props) {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2 text-xs text-[#5C6B82]">
-          <ShieldCheck className="h-4 w-4 text-[#1F7A70] shrink-0" />
+        <div className="flex items-center gap-2 text-xs text-[#4E615C]">
+          <ShieldCheck className="h-4 w-4 text-[#0B3F3A] shrink-0" />
           <span>كل جلسة تُخصم بمعرّف ثابت داخل Transaction لمنع تكرار الخصم تماماً.</span>
         </div>
         {canAssign && (
@@ -227,7 +227,7 @@ export function PatientPackagesTab({ patient }: Props) {
               setAssignError('');
               setAssignOpen(true);
             }}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] self-start cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#082F2B] self-start cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             <span>تفعيل باقة جديدة</span>
@@ -244,16 +244,16 @@ export function PatientPackagesTab({ patient }: Props) {
           const pct = pkg.totalSessions > 0 ? Math.round((pkg.usedSessions / pkg.totalSessions) * 100) : 0;
 
           return (
-            <article key={pkg.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5 space-y-4">
+            <article key={pkg.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5 space-y-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-[#22304A]">{pkg.packageName}</h3>
+                    <h3 className="text-sm font-semibold text-[#0B3F3A]">{pkg.packageName}</h3>
                     <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${st.className}`}>
                       {st.label}
                     </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5C6B82] tabular-nums">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#4E615C] tabular-nums">
                     <span>الفرع: {branchName(pkg.branchId)}</span>
                     <span>البدء: {formatArabicDate(pkg.startDate)}</span>
                     <span>الانتهاء: {formatArabicDate(pkg.expiryDate)}</span>
@@ -265,7 +265,7 @@ export function PatientPackagesTab({ patient }: Props) {
                   <button
                     type="button"
                     onClick={() => openDeduct(pkg)}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#186259] self-start cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#082F2B] self-start cursor-pointer"
                   >
                     <MinusCircle className="h-3.5 w-3.5" />
                     <span>خصم جلسة</span>
@@ -274,16 +274,16 @@ export function PatientPackagesTab({ patient }: Props) {
               </div>
 
               <div>
-                <div className="flex items-center justify-between text-xs text-[#5C6B82] tabular-nums">
+                <div className="flex items-center justify-between text-xs text-[#4E615C] tabular-nums">
                   <span>
-                    المستخدم: <strong className="text-[#22304A]">{pkg.usedSessions}</strong> / المتبقي:{' '}
-                    <strong className="text-[#1F7A70]">{pkg.remainingSessions}</strong> (إجمالي {pkg.totalSessions})
+                    المستخدم: <strong className="text-[#0B3F3A]">{pkg.usedSessions}</strong> / المتبقي:{' '}
+                    <strong className="text-[#0B3F3A]">{pkg.remainingSessions}</strong> (إجمالي {pkg.totalSessions})
                   </span>
                   <span>{pct}%</span>
                 </div>
                 <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#EDF1F5]">
                   <div
-                    className="h-full rounded-full bg-[#1F7A70]"
+                    className="h-full rounded-full bg-[#0B3F3A]"
                     style={{ width: `${Math.min(100, pct)}%` }}
                   />
                 </div>
@@ -298,7 +298,7 @@ export function PatientPackagesTab({ patient }: Props) {
                       setFreezeReason('');
                       setFreezeError('');
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] px-3 py-1.5 text-xs font-medium text-[#22304A] hover:bg-[#F5F7FA] cursor-pointer"
+                    className="inline-flex items-center gap-1 rosa-leaf-sm border border-[#E2E7DC] px-3 py-1.5 text-xs font-medium text-[#0B3F3A] hover:bg-[#F5F7FA] cursor-pointer"
                   >
                     <Snowflake className="h-3.5 w-3.5" />
                     <span>تجميد ({pkg.usedFreezeDays}/{pkg.maxFreezeDays} يوم)</span>
@@ -308,7 +308,7 @@ export function PatientPackagesTab({ patient }: Props) {
                   <button
                     type="button"
                     onClick={() => void unfreezePatientPackage(pkg.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#CFE5E1] bg-[#EBF4F3] px-3 py-1.5 text-xs font-medium text-[#1F7A70] cursor-pointer"
+                    className="inline-flex items-center gap-1 rosa-leaf-sm border border-[#C6D9D3] bg-[#E7F0EC] px-3 py-1.5 text-xs font-medium text-[#0B3F3A] cursor-pointer"
                   >
                     <Play className="h-3.5 w-3.5" />
                     <span>إلغاء التجميد وتمديد الصلاحية</span>
@@ -324,7 +324,7 @@ export function PatientPackagesTab({ patient }: Props) {
                       setTransferReason('');
                       setTransferError('');
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] px-3 py-1.5 text-xs font-medium text-[#5C6B82] hover:bg-[#F5F7FA] cursor-pointer"
+                    className="inline-flex items-center gap-1 rosa-leaf-sm border border-[#E2E7DC] px-3 py-1.5 text-xs font-medium text-[#4E615C] hover:bg-[#F5F7FA] cursor-pointer"
                   >
                     <ArrowLeftRight className="h-3.5 w-3.5" />
                     <span>نقل فرع</span>
@@ -333,7 +333,7 @@ export function PatientPackagesTab({ patient }: Props) {
               </div>
 
               {(pkg.freezeHistory.length > 0 || pkg.transferHistory.length > 0) && (
-                <div className="rounded-lg bg-[#FAFBFC] border border-[#EDF1F5] p-3 space-y-1.5 text-[11px] text-[#5C6B82]">
+                <div className="rosa-leaf-sm bg-[#F8F9F4] border border-[#EDF1F5] p-3 space-y-1.5 text-[11px] text-[#4E615C]">
                   {pkg.freezeHistory.map((f, i) => (
                     <div key={`fr-${i}`} className="tabular-nums">
                       تجميد: {formatArabicDate(f.startDate)}
@@ -354,24 +354,24 @@ export function PatientPackagesTab({ patient }: Props) {
         })}
 
         {myPackages.length === 0 && (
-          <div className="rounded-xl border border-[#E5EAF0] bg-white px-5 py-10 text-center text-sm text-[#8896AA]">
+          <div className="rosa-leaf-card border border-[#E2E7DC] bg-white px-5 py-10 text-center text-sm text-[#8896AA]">
             لا توجد باقات مفعلة لهذا المريض حالياً.
           </div>
         )}
       </div>
 
       {/* Sessions Log */}
-      <div className="rounded-xl border border-[#E5EAF0] bg-white p-5">
-        <h3 className="text-sm font-semibold text-[#22304A]">سجل الجلسات المخصومة (غير قابل للتعديل أو الحذف)</h3>
+      <div className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5">
+        <h3 className="text-sm font-semibold text-[#0B3F3A]">سجل الجلسات المخصومة (غير قابل للتعديل أو الحذف)</h3>
         <div className="mt-3 divide-y divide-[#EDF1F5]">
           {mySessions.map((s) => (
             <div key={s.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between text-xs">
               <div>
-                <div className="flex items-center gap-2 font-medium text-[#22304A]">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#1F7A70]" />
+                <div className="flex items-center gap-2 font-medium text-[#0B3F3A]">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#0B3F3A]" />
                   <span>{s.serviceName}</span>
                 </div>
-                <div className="mt-0.5 text-[#5C6B82]">
+                <div className="mt-0.5 text-[#4E615C]">
                   {s.packageName} · {s.performedByName} · {formatArabicDate(s.sessionDate)}
                 </div>
                 {s.notes && <div className="mt-0.5 text-[#8896AA]">{s.notes}</div>}
@@ -389,21 +389,21 @@ export function PatientPackagesTab({ patient }: Props) {
 
       {/* Modal: Assign */}
       {assignOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تفعيل باقة للمريض</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تفعيل باقة للمريض</h3>
               <button type="button" onClick={() => setAssignOpen(false)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleAssign} className="mt-4 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">قالب الباقة</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">قالب الباقة</label>
                 <select
                   value={assignForm.templateId}
                   onChange={(e) => setAssignForm({ ...assignForm, templateId: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   <option value="">اختر الباقة</option>
                   {activeTemplates.map((t) => (
@@ -414,26 +414,26 @@ export function PatientPackagesTab({ patient }: Props) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">تاريخ البدء</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">تاريخ البدء</label>
                 <input
                   type="date"
                   value={assignForm.startDate}
                   onChange={(e) => setAssignForm({ ...assignForm, startDate: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
               </div>
               <input
                 value={assignForm.notes}
                 onChange={(e) => setAssignForm({ ...assignForm, notes: e.target.value })}
                 placeholder="ملاحظات اختيارية"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {assignError && <p className="text-xs text-[#B42318]">{assignError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setAssignOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setAssignOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
                   تفعيل الباقة
                 </button>
               </div>
@@ -444,17 +444,17 @@ export function PatientPackagesTab({ patient }: Props) {
 
       {/* Modal: Deduct Session */}
       {deductPkg && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">خصم جلسة — {deductPkg.packageName}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">خصم جلسة — {deductPkg.packageName}</h3>
               <button type="button" onClick={() => setDeductPkg(null)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleDeduct} className="mt-4 space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">ربط بموعد (اختياري)</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">ربط بموعد (اختياري)</label>
                 <select
                   value={deductForm.appointmentId}
                   onChange={(e) => {
@@ -468,7 +468,7 @@ export function PatientPackagesTab({ patient }: Props) {
                       sessionDate: appt ? appt.date : f.sessionDate,
                     }));
                   }}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   <option value="">بدون ربط بموعد</option>
                   {patientAppts.map((a) => (
@@ -479,14 +479,14 @@ export function PatientPackagesTab({ patient }: Props) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">
+                <label className="block text-xs font-medium text-[#0B3F3A]">
                   مفتاح منع التكرار (Idempotency Key)
                 </label>
                 <input
                   dir="ltr"
                   value={deductForm.idempotencyKey}
                   onChange={(e) => setDeductForm({ ...deductForm, idempotencyKey: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums"
                 />
                 <p className="mt-1 text-[11px] text-[#8896AA]">
                   إعادة إرسال نفس المفتاح تُرفض تلقائياً دون خصم جلسة مزدوجة.
@@ -494,20 +494,20 @@ export function PatientPackagesTab({ patient }: Props) {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">الخدمة المنفذة</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">الخدمة المنفذة</label>
                   <input
                     value={deductForm.serviceName}
                     onChange={(e) => setDeductForm({ ...deductForm, serviceName: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">تاريخ الجلسة</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">تاريخ الجلسة</label>
                   <input
                     type="date"
                     value={deductForm.sessionDate}
                     onChange={(e) => setDeductForm({ ...deductForm, sessionDate: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                   />
                 </div>
               </div>
@@ -515,21 +515,21 @@ export function PatientPackagesTab({ patient }: Props) {
                 value={deductForm.notes}
                 onChange={(e) => setDeductForm({ ...deductForm, notes: e.target.value })}
                 placeholder="ملاحظات الجلسة"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {deductError && (
-                <div className="rounded-lg border border-[#F2C9C5] bg-[#FDF3F2] px-3 py-2 text-xs text-[#912018]">
+                <div className="rosa-leaf-sm border border-[#F2C9C5] bg-[#FDF3F2] px-3 py-2 text-xs text-[#912018]">
                   {deductError}
                 </div>
               )}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setDeductPkg(null)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setDeductPkg(null)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={deductBusy}
-                  className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+                  className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
                 >
                   {deductBusy ? 'جاري الخصم...' : 'تأكيد خصم جلسة'}
                 </button>
@@ -541,12 +541,12 @@ export function PatientPackagesTab({ patient }: Props) {
 
       {/* Modal: Freeze */}
       {freezePkg && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تجميد الباقة</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تجميد الباقة</h3>
               <button type="button" onClick={() => setFreezePkg(null)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleFreeze} className="mt-4 space-y-3">
@@ -554,14 +554,14 @@ export function PatientPackagesTab({ patient }: Props) {
                 value={freezeReason}
                 onChange={(e) => setFreezeReason(e.target.value)}
                 placeholder="سبب التجميد"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {freezeError && <p className="text-xs text-[#B42318]">{freezeError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setFreezePkg(null)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setFreezePkg(null)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
-                <button type="submit" className="rounded-lg bg-[#22304A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
                   تجميد
                 </button>
               </div>
@@ -572,19 +572,19 @@ export function PatientPackagesTab({ patient }: Props) {
 
       {/* Modal: Transfer */}
       {transferPkg && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">نقل الباقة لفرع آخر</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">نقل الباقة لفرع آخر</h3>
               <button type="button" onClick={() => setTransferPkg(null)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleTransfer} className="mt-4 space-y-3">
               <select
                 value={transferBranchId}
                 onChange={(e) => setTransferBranchId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
               >
                 <option value="">اختر الفرع الجديد</option>
                 {branches
@@ -599,14 +599,14 @@ export function PatientPackagesTab({ patient }: Props) {
                 value={transferReason}
                 onChange={(e) => setTransferReason(e.target.value)}
                 placeholder="سبب النقل"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {transferError && <p className="text-xs text-[#B42318]">{transferError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setTransferPkg(null)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setTransferPkg(null)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
                   تأكيد النقل
                 </button>
               </div>

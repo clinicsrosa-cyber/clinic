@@ -13,12 +13,14 @@ import {
   X,
   Loader2,
   MessageCircle,
+  UserPlus,
 } from 'lucide-react';
 import { useItqan, type QrLookupResult } from '../context/ItqanContext';
 import { formatArabicDateTime } from '../lib/money';
 import { todayYmd } from '../lib/seedData';
 import type { Appointment, AppointmentStatus } from '../types/domain';
 import { WhatsAppActionModal } from './WhatsAppActionModal';
+import { RegisterPatientModal } from './RegisterPatientModal';
 
 interface Props {
   onOpenPatient: (patientId: string) => void;
@@ -81,6 +83,8 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
   const [ratingError, setRatingError] = useState('');
   const [savingRating, setSavingRating] = useState(false);
   const [waApt, setWaApt] = useState<Appointment | null>(null);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [registerCardToken, setRegisterCardToken] = useState('');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -355,7 +359,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#0B3F3A]">الاستقبال</h1>
+          <h1 className="text-2xl font-bold text-[#0B3F3A]">الاستقبال</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#4E615C] tabular-nums">
             <span>{activeBranch?.name || 'الفرع الحالي'}</span>
             <span aria-hidden="true">·</span>
@@ -367,27 +371,41 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           </div>
         </div>
 
-        <label className="inline-flex min-h-[44px] items-center gap-2.5 text-sm font-bold text-[#0B3F3A] cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={autoCheckIn}
-            onChange={(e) => setAutoCheckIn(e.target.checked)}
-            className="h-4 w-4 rounded border-[#C3CCC0] accent-[#0B3F3A]"
-          />
-          <span>تسجيل حضور تلقائي عند المسح</span>
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setRegisterCardToken('');
+              setRegisterOpen(true);
+            }}
+            className="inline-flex min-h-[44px] items-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-4 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] whitespace-nowrap cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4 text-[#B8CD34]" aria-hidden="true" />
+            <span>تسجيل مريض جديد</span>
+          </button>
+
+          <label className="inline-flex min-h-[44px] items-center gap-2.5 text-sm font-bold text-[#0B3F3A] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={autoCheckIn}
+              onChange={(e) => setAutoCheckIn(e.target.checked)}
+              className="h-4 w-4 rounded border-[#C3CCC0] accent-[#0B3F3A]"
+            />
+            <span>تسجيل حضور تلقائي عند المسح</span>
+          </label>
+        </div>
       </div>
 
       {/* Scanner & Lookup Result */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="space-y-5 rounded-xl border border-[#DCE2D8] bg-white p-6">
+        <section className="space-y-5 rosa-leaf-card border border-[#E2E7DC] bg-white p-6">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-extrabold text-[#0B3F3A]">مسح كارت المريض</h2>
+            <h2 className="text-base font-bold text-[#0B3F3A]">مسح كارت المريض</h2>
             {!cameraActive ? (
               <button
                 type="button"
                 onClick={startCamera}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] whitespace-nowrap cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] whitespace-nowrap cursor-pointer"
               >
                 <Camera className="h-4 w-4" aria-hidden="true" />
                 <span>تشغيل الكاميرا</span>
@@ -396,7 +414,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
               <button
                 type="button"
                 onClick={stopCamera}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DCE2D8] bg-white px-4 text-xs font-bold text-[#0B3F3A] transition-colors duration-150 hover:bg-[#FAFBF5] whitespace-nowrap cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rosa-leaf-sm border border-[#E2E7DC] bg-white px-4 text-xs font-bold text-[#0B3F3A] transition-colors duration-150 hover:bg-[#F8F9F4] whitespace-nowrap cursor-pointer"
               >
                 <CameraOff className="h-4 w-4" aria-hidden="true" />
                 <span>إيقاف الكاميرا</span>
@@ -405,7 +423,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           </div>
 
           {cameraActive && (
-            <div className="relative overflow-hidden rounded-xl border border-[#DCE2D8] bg-[#0B3F3A] aspect-video">
+            <div className="relative overflow-hidden rounded-xl border border-[#E2E7DC] bg-[#0B3F3A] aspect-video">
               <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <div className="h-40 w-40 rounded-xl border-2 border-[#B8CD34]" />
@@ -416,7 +434,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           {cameraError && (
             <div
               role="alert"
-              className="rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] px-4 py-3 text-xs leading-relaxed text-[#7D221A]"
+              className="rosa-leaf-sm border border-[#DFB8B4] bg-[#FCF4F3] px-4 py-3 text-xs leading-relaxed text-[#7D221A]"
             >
               {cameraError}
             </div>
@@ -434,11 +452,11 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                 value={manualToken}
                 onChange={(e) => setManualToken(e.target.value)}
                 placeholder="رمز الكارت"
-                className="min-h-[48px] flex-1 rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-sm text-[#0B3F3A] tabular-nums focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                className="min-h-[48px] flex-1 rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3.5 text-sm text-[#0B3F3A] tabular-nums focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
               />
               <button
                 type="submit"
-                className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-lg bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] cursor-pointer"
+                className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] cursor-pointer"
               >
                 <ScanLine className="h-4 w-4" aria-hidden="true" />
                 <span>بحث</span>
@@ -447,7 +465,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           </form>
 
           {session?.environment === 'sandbox' && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-[#DCE2D8] pt-4 text-xs text-[#6E7E79]">
+            <div className="flex flex-wrap items-center gap-2 border-t border-[#E2E7DC] pt-4 text-xs text-[#6E7E79]">
               <span>تجربة سريعة:</span>
               <button
                 type="button"
@@ -456,7 +474,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                   setManualToken(t);
                   void processToken(t);
                 }}
-                className="min-h-[44px] rounded-lg bg-[#B8CD34] px-3.5 font-bold text-[#0B3F3A] transition-opacity duration-150 hover:opacity-90 cursor-pointer"
+                className="min-h-[44px] rosa-leaf-sm bg-[#B8CD34] px-3.5 font-bold text-[#0B3F3A] transition-opacity duration-150 hover:opacity-90 cursor-pointer"
               >
                 كارت نشط
               </button>
@@ -467,7 +485,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                   setManualToken(t);
                   void processToken(t);
                 }}
-                className="min-h-[44px] rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] px-3.5 font-bold text-[#7D221A] cursor-pointer"
+                className="min-h-[44px] rosa-leaf-sm border border-[#DFB8B4] bg-[#FCF4F3] px-3.5 font-bold text-[#7D221A] cursor-pointer"
               >
                 كارت ملغي
               </button>
@@ -475,7 +493,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           )}
         </section>
 
-        <section className="flex flex-col justify-center rounded-xl border border-[#DCE2D8] bg-white p-6">
+        <section className="flex flex-col justify-center rosa-leaf-card border border-[#E2E7DC] bg-white p-6">
           {!result ? (
             <div className="py-10 text-center">
               <QrCode className="mx-auto h-9 w-9 text-[#C3CCC0]" aria-hidden="true" />
@@ -491,7 +509,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0B3F3A]" aria-hidden="true" />
                   <div>
                     <div className="text-xs font-bold text-[#0B3F3A]">كارت نشط</div>
-                    <h3 className="mt-0.5 text-lg font-extrabold text-[#0B3F3A]">
+                    <h3 className="mt-0.5 text-lg font-bold text-[#0B3F3A]">
                       {result.patient.fullName}
                     </h3>
                     <div className="text-xs text-[#4E615C] tabular-nums">
@@ -502,7 +520,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                 <button
                   type="button"
                   onClick={() => onOpenPatient(result.patient!.id)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE2D8] px-3.5 text-xs font-bold text-[#0B3F3A] hover:bg-[#FAFBF5] cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-sm border border-[#E2E7DC] px-3.5 text-xs font-bold text-[#0B3F3A] hover:bg-[#F8F9F4] cursor-pointer"
                 >
                   <UserRound className="h-4 w-4" aria-hidden="true" />
                   <span>الملف</span>
@@ -510,19 +528,19 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
               </div>
 
               {result.patient.hasActiveContraindication && (
-                <div className="flex items-start gap-2.5 rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] px-4 py-3 text-xs leading-relaxed text-[#7D221A]">
+                <div className="flex items-start gap-2.5 rosa-leaf-sm border border-[#DFB8B4] bg-[#FCF4F3] px-4 py-3 text-xs leading-relaxed text-[#7D221A]">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>يوجد تنبيه طبي نشط في ملف المريض — يرجى مراجعة الطبيب قبل الجلسة.</span>
                 </div>
               )}
 
-              <div className="space-y-2.5 border-t border-[#DCE2D8] pt-4">
+              <div className="space-y-2.5 border-t border-[#E2E7DC] pt-4">
                 <div className="text-xs font-bold text-[#0B3F3A]">مواعيد اليوم</div>
                 {result.todayAppointments && result.todayAppointments.length > 0 ? (
                   result.todayAppointments.map((apt) => (
                     <div
                       key={apt.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] px-4 py-3"
+                      className="flex flex-wrap items-center justify-between gap-3 rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] px-4 py-3"
                     >
                       <div className="min-w-0">
                         <div className="truncate text-sm font-bold text-[#0B3F3A]">
@@ -537,7 +555,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                           type="button"
                           disabled={checkingInId === apt.id}
                           onClick={() => handleConfirmCheckIn(apt.id)}
-                          className="min-h-[44px] shrink-0 rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-60 cursor-pointer"
+                          className="min-h-[44px] shrink-0 rosa-leaf-btn bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-60 cursor-pointer"
                         >
                           {checkingInId === apt.id ? 'جاري التسجيل...' : 'تسجيل حضور'}
                         </button>
@@ -553,8 +571,27 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                 )}
               </div>
             </div>
+          ) : result.status === 'available' && result.card ? (
+            <div className="space-y-4 rosa-leaf-sm border border-[#B8CD34] bg-[#F5F8E2] p-5 text-[#0B3F3A]">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-[#0B3F3A]" aria-hidden="true" />
+                <span>كارت متاح وغير مربوط ({result.card.cardNumber || result.card.id})</span>
+              </div>
+              <p className="text-xs leading-relaxed text-[#4E615C]">{result.message}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setRegisterCardToken(result.card!.token);
+                  setRegisterOpen(true);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-4 text-xs font-bold text-white hover:bg-[#082F2B] cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4 text-[#B8CD34]" aria-hidden="true" />
+                <span>تسجيل مريض جديد وربط هذا الكارت</span>
+              </button>
+            </div>
           ) : (
-            <div className="space-y-3 rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] p-5 text-[#7D221A]">
+            <div className="space-y-3 rosa-leaf-sm border border-[#DFB8B4] bg-[#FCF4F3] p-5 text-[#7D221A]">
               <div className="flex items-center gap-2 text-sm font-bold">
                 <Ban className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>
@@ -577,9 +614,9 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
       </div>
 
       {/* Today's Queue with 1–5 Service Rating after Session */}
-      <section className="overflow-hidden rounded-xl border border-[#DCE2D8] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE2D8] bg-[#FAFBF5] px-6 py-4">
-          <h2 className="text-sm font-extrabold text-[#0B3F3A]">
+      <section className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E7DC] bg-[#F8F9F4] px-6 py-4">
+          <h2 className="text-sm font-bold text-[#0B3F3A]">
             قائمة حضور اليوم — {activeBranch?.name || 'الفرع الحالي'}
           </h2>
           <span className="text-xs font-bold text-[#4E615C] tabular-nums">
@@ -595,7 +632,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#DCE2D8]">
+          <div className="divide-y divide-[#E2E7DC]">
             {todayQueue.map((apt) => {
               const savedRating = ratingsByAptId.get(apt.id);
               return (
@@ -604,7 +641,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                   className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 items-center gap-4">
-                    <span className="w-12 shrink-0 text-sm font-extrabold text-[#0B3F3A] tabular-nums">
+                    <span className="w-12 shrink-0 text-sm font-bold text-[#0B3F3A] tabular-nums">
                       {apt.startTime}
                     </span>
                     <div className="min-w-0">
@@ -640,7 +677,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                     <button
                       type="button"
                       onClick={() => setWaApt(apt)}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE2D8] bg-white px-3.5 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-sm border border-[#E2E7DC] bg-white px-3.5 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] whitespace-nowrap cursor-pointer"
                       aria-label={`واتساب ${apt.patientName}`}
                     >
                       <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -652,7 +689,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                         type="button"
                         disabled={checkingInId === apt.id}
                         onClick={() => handleConfirmCheckIn(apt.id)}
-                        className="min-h-[44px] rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                        className="min-h-[44px] rosa-leaf-btn bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-60 whitespace-nowrap cursor-pointer"
                       >
                         تسجيل حضور
                       </button>
@@ -663,7 +700,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                         type="button"
                         disabled={completingId === apt.id}
                         onClick={() => void handleCompleteAndRate(apt)}
-                        className="min-h-[44px] rounded-lg border border-[#0B3F3A] bg-white px-4 text-xs font-bold text-[#0B3F3A] transition-colors duration-150 hover:bg-[#0B3F3A]/5 disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                        className="min-h-[44px] rosa-leaf-sm border border-[#0B3F3A] bg-white px-4 text-xs font-bold text-[#0B3F3A] transition-colors duration-150 hover:bg-[#0B3F3A]/5 disabled:opacity-60 whitespace-nowrap cursor-pointer"
                       >
                         {completingId === apt.id ? 'جاري الإنهاء...' : 'إنهاء وتقييم'}
                       </button>
@@ -673,9 +710,9 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                       <button
                         type="button"
                         onClick={() => openRatingModal(apt)}
-                        className={`min-h-[44px] rounded-lg px-4 text-xs font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                        className={`min-h-[44px] rosa-leaf-sm px-4 text-xs font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                           savedRating
-                            ? 'border border-[#DCE2D8] bg-[#FAFBF5] text-[#0B3F3A] hover:border-[#0B3F3A]'
+                            ? 'border border-[#E2E7DC] bg-[#F8F9F4] text-[#0B3F3A] hover:border-[#0B3F3A]'
                             : 'bg-[#B8CD34] text-[#0B3F3A] hover:opacity-90'
                         }`}
                       >
@@ -702,11 +739,11 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           <form
             onSubmit={handleSaveRating}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-5 rounded-xl border border-[#DCE2D8] bg-[#FAFBF5] p-6"
+            className="w-full max-w-md space-y-5 rounded-xl border border-[#E2E7DC] bg-[#F8F9F4] p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 id="rosa-rating-title" className="text-lg font-extrabold text-[#0B3F3A]">
+                <h3 id="rosa-rating-title" className="text-lg font-bold text-[#0B3F3A]">
                   تقييم الخدمة
                 </h3>
                 <p className="mt-1 text-xs text-[#4E615C]">
@@ -716,7 +753,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
               <button
                 type="button"
                 onClick={closeRatingModal}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#4E615C] hover:bg-[#0B3F3A]/5 hover:text-[#0B3F3A] cursor-pointer"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rosa-leaf-sm text-[#4E615C] hover:bg-[#0B3F3A]/5 hover:text-[#0B3F3A] cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -740,10 +777,10 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                         setRatingScore(score);
                         setRatingError('');
                       }}
-                      className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-lg border text-sm font-extrabold tabular-nums transition-colors duration-150 cursor-pointer ${
+                      className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rosa-leaf-sm border text-sm font-bold tabular-nums transition-colors duration-150 cursor-pointer ${
                         selected
                           ? 'border-[#0B3F3A] bg-[#B8CD34] text-[#0B3F3A]'
-                          : 'border-[#DCE2D8] bg-white text-[#0B3F3A] hover:border-[#0B3F3A]'
+                          : 'border-[#E2E7DC] bg-white text-[#0B3F3A] hover:border-[#0B3F3A]'
                       }`}
                     >
                       <Star
@@ -773,7 +810,7 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
                 value={ratingNotes}
                 onChange={(e) => setRatingNotes(e.target.value)}
                 placeholder="رأي المريض أو أي ملاحظة لتحسين الخدمة"
-                className="mt-1.5 w-full rounded-lg border border-[#C3CCC0] bg-white px-3.5 py-2.5 text-sm text-[#0B3F3A] placeholder:text-[#8A9793] focus:border-[#0B3F3A] focus:outline-none"
+                className="mt-1.5 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3.5 py-2.5 text-sm text-[#0B3F3A] placeholder:text-[#8A9793] focus:border-[#0B3F3A] focus:outline-none"
               />
             </div>
 
@@ -787,14 +824,14 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
               <button
                 type="button"
                 onClick={closeRatingModal}
-                className="min-h-[48px] flex-1 rounded-lg border border-[#DCE2D8] bg-white px-4 text-sm font-bold text-[#0B3F3A] hover:bg-[#FAFBF5] cursor-pointer"
+                className="min-h-[48px] flex-1 rosa-leaf-sm border border-[#E2E7DC] bg-white px-4 text-sm font-bold text-[#0B3F3A] hover:bg-[#F8F9F4] cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 type="submit"
                 disabled={savingRating}
-                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#0B3F3A] px-4 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
+                className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-4 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
               >
                 {savingRating && (
                   <Loader2 className="h-4 w-4 animate-spin text-[#B8CD34]" aria-hidden="true" />
@@ -820,6 +857,21 @@ export function ReceptionCheckInView({ onOpenPatient }: Props) {
           />
         );
       })()}
+
+      {registerOpen && (
+        <RegisterPatientModal
+          open={registerOpen}
+          defaultBranchId={activeBranchId}
+          initialCardToken={registerCardToken}
+          onClose={() => {
+            setRegisterOpen(false);
+            setRegisterCardToken('');
+          }}
+          onCreated={(created) => {
+            onOpenPatient(created.id);
+          }}
+        />
+      )}
     </div>
   );
 }

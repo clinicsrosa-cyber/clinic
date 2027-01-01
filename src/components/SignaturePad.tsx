@@ -22,7 +22,7 @@ export function SignaturePad({ onChange }: Props) {
       ctx.scale(dpr, dpr);
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, rect.width, rect.height);
-      ctx.strokeStyle = '#22304A';
+      ctx.strokeStyle = '#0B3F3A';
       ctx.lineWidth = 2.2;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -77,18 +77,18 @@ export function SignaturePad({ onChange }: Props) {
 
   return (
     <div>
-      <div className="flex items-center justify-between text-xs text-[#5C6B82]">
+      <div className="flex items-center justify-between text-xs text-[#4E615C]">
         <span>وقّع هنا بالماوس أو بإصبعك</span>
         <button
           type="button"
           onClick={handleClear}
-          className="inline-flex items-center gap-1 font-medium text-[#1F7A70] hover:underline cursor-pointer"
+          className="inline-flex items-center gap-1 font-medium text-[#0B3F3A] hover:underline cursor-pointer"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>مسح التوقيع</span>
         </button>
       </div>
-      <div className="mt-1.5 overflow-hidden rounded-lg border border-dashed border-[#CFD8E3] bg-white">
+      <div className="mt-1.5 overflow-hidden rosa-leaf-sm border border-dashed border-[#C3CCC0] bg-white">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}

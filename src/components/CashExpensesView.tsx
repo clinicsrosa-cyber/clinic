@@ -18,9 +18,9 @@ const EXP_CAT_LABEL: Record<ExpenseCategory, string> = {
 };
 
 const DRAWER_STATUS: Record<CashDrawer['status'], { label: string; className: string }> = {
-  open: { label: 'مفتوحة', className: 'bg-[#EBF4F3] text-[#1F7A70]' },
+  open: { label: 'مفتوحة', className: 'bg-[#E7F0EC] text-[#0B3F3A]' },
   handed_over: { label: 'تم تسليم العهدة', className: 'bg-[#FDF6EE] text-[#8F492C]' },
-  closed: { label: 'مغلقة', className: 'bg-[#F1F4F8] text-[#5C6B82]' },
+  closed: { label: 'مغلقة', className: 'bg-[#F1F4F8] text-[#4E615C]' },
 };
 
 export function CashExpensesView() {
@@ -125,12 +125,12 @@ export function CashExpensesView() {
 
   if (!canAccessFinance) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-[#E5EAF0] bg-white px-6 py-16 text-center">
-        <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#F1F4F8] text-[#5C6B82]">
+      <div className="flex flex-col items-center justify-center rosa-leaf-card border border-[#E2E7DC] bg-white px-6 py-16 text-center">
+        <div className="flex h-11 w-11 items-center justify-center rosa-leaf-sm bg-[#F1F4F8] text-[#4E615C]">
           <Lock className="h-5 w-5" />
         </div>
-        <h2 className="mt-4 text-sm font-semibold text-[#22304A]">الخزنة والمصروفات مقيدة</h2>
-        <p className="mt-1.5 max-w-sm text-xs text-[#5C6B82]">
+        <h2 className="mt-4 text-sm font-semibold text-[#0B3F3A]">الخزنة والمصروفات مقيدة</h2>
+        <p className="mt-1.5 max-w-sm text-xs text-[#4E615C]">
           الوصول إلى الخزنة وتسليم العهدة والإغلاق اليومي مخصص للاستقبال والإدارة فقط.
         </p>
       </div>
@@ -225,42 +225,42 @@ export function CashExpensesView() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-[#22304A]">الخزنة والمصروفات والإغلاق اليومي</h1>
-          <p className="mt-1 text-xs text-[#5C6B82]">
+          <h1 className="text-xl font-semibold text-[#0B3F3A]">الخزنة والمصروفات والإغلاق اليومي</h1>
+          <p className="mt-1 text-xs text-[#4E615C]">
             خزنة لكل موظف ووردية، تسليم عهدة موثق، وإغلاق يومي غير قابل للتعديل أو الحذف.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {tab === 'drawers' && (
-            <button type="button" onClick={() => { setOpenErr(''); setOpenModal(true); }} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+            <button type="button" onClick={() => { setOpenErr(''); setOpenModal(true); }} className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
               <Plus className="h-4 w-4" /> فتح خزنة وردية
             </button>
           )}
           {tab === 'closing' && canApprove && (
-            <button type="button" onClick={() => { setClsErr(''); setClsCountedEgp(String(piastersToEgp(todayPreview.expected))); setClsOpen(true); }} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#22304A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+            <button type="button" onClick={() => { setClsErr(''); setClsCountedEgp(String(piastersToEgp(todayPreview.expected))); setClsOpen(true); }} className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
               <FileCheck2 className="h-4 w-4" /> تنفيذ إغلاق يومي
             </button>
           )}
           {tab === 'expenses' && canApprove && (
-            <button type="button" onClick={() => { setExpErr(''); setExpForm((f) => ({ ...f, title: '', amountEgp: '', cashDrawerId: openDrawers[0]?.id || '' })); setExpOpen(true); }} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+            <button type="button" onClick={() => { setExpErr(''); setExpForm((f) => ({ ...f, title: '', amountEgp: '', cashDrawerId: openDrawers[0]?.id || '' })); setExpOpen(true); }} className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
               <Receipt className="h-4 w-4" /> تسجيل مصروف
             </button>
           )}
         </div>
       </div>
 
-      <div className="border-b border-[#E5EAF0] overflow-x-auto">
+      <div className="border-b border-[#E2E7DC] overflow-x-auto">
         <nav className="flex gap-1 min-w-max">
-          <button type="button" onClick={() => setTab('drawers')} className={`px-4 py-2.5 text-xs font-medium border-b-2 cursor-pointer ${tab === 'drawers' ? 'border-[#1F7A70] text-[#1F7A70]' : 'border-transparent text-[#5C6B82]'}`}>
+          <button type="button" onClick={() => setTab('drawers')} className={`px-4 py-2.5 text-xs font-medium border-b-2 cursor-pointer ${tab === 'drawers' ? 'border-[#0B3F3A] text-[#0B3F3A]' : 'border-transparent text-[#4E615C]'}`}>
             خزن الورديات ({branchDrawers.length})
           </button>
           {canApprove && (
             <>
-              <button type="button" onClick={() => setTab('closing')} className={`px-4 py-2.5 text-xs font-medium border-b-2 cursor-pointer ${tab === 'closing' ? 'border-[#1F7A70] text-[#1F7A70]' : 'border-transparent text-[#5C6B82]'}`}>
+              <button type="button" onClick={() => setTab('closing')} className={`px-4 py-2.5 text-xs font-medium border-b-2 cursor-pointer ${tab === 'closing' ? 'border-[#0B3F3A] text-[#0B3F3A]' : 'border-transparent text-[#4E615C]'}`}>
                 الإغلاق اليومي ({branchClosings.length})
               </button>
-              <button type="button" onClick={() => setTab('expenses')} className={`px-4 py-2.5 text-xs font-medium border-b-2 cursor-pointer ${tab === 'expenses' ? 'border-[#1F7A70] text-[#1F7A70]' : 'border-transparent text-[#5C6B82]'}`}>
+              <button type="button" onClick={() => setTab('expenses')} className={`px-4 py-2.5 text-xs font-medium border-b-2 cursor-pointer ${tab === 'expenses' ? 'border-[#0B3F3A] text-[#0B3F3A]' : 'border-transparent text-[#4E615C]'}`}>
                 المصروفات ({branchExpenses.length})
               </button>
             </>
@@ -274,24 +274,24 @@ export function CashExpensesView() {
           {branchDrawers.map((d) => {
             const st = DRAWER_STATUS[d.status];
             return (
-              <article key={d.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5 space-y-3">
+              <article key={d.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <Wallet className="h-4 w-4 text-[#1F7A70]" />
-                      <h2 className="text-sm font-semibold text-[#22304A]">{d.shiftLabel}</h2>
+                      <Wallet className="h-4 w-4 text-[#0B3F3A]" />
+                      <h2 className="text-sm font-semibold text-[#0B3F3A]">{d.shiftLabel}</h2>
                       <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${st.className}`}>{st.label}</span>
                     </div>
-                    <div className="mt-1 text-xs text-[#5C6B82] tabular-nums">{d.staffName} · {formatArabicDate(d.date)}</div>
+                    <div className="mt-1 text-xs text-[#4E615C] tabular-nums">{d.staffName} · {formatArabicDate(d.date)}</div>
                   </div>
                   <div className="text-left text-xs tabular-nums">
-                    <div className="text-[#5C6B82]">الرصيد المتوقع بالدرج</div>
-                    <div className="text-base font-semibold text-[#1F7A70]">{formatEgp(d.expectedCashPiasters)}</div>
+                    <div className="text-[#4E615C]">الرصيد المتوقع بالدرج</div>
+                    <div className="text-base font-semibold text-[#0B3F3A]">{formatEgp(d.expectedCashPiasters)}</div>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#FAFBFC] border border-[#EDF1F5] p-3 text-xs tabular-nums">
+                <div className="grid grid-cols-2 gap-2 rosa-leaf-sm bg-[#F8F9F4] border border-[#EDF1F5] p-3 text-xs tabular-nums">
                   <div>عهدة البداية: <strong>{formatEgp(d.openingCashPiasters)}</strong></div>
-                  <div>تحصيل كاش: <strong className="text-[#1F7A70]">+{formatEgp(d.cashPaymentsPiasters)}</strong></div>
+                  <div>تحصيل كاش: <strong className="text-[#0B3F3A]">+{formatEgp(d.cashPaymentsPiasters)}</strong></div>
                   <div>فيزا (مرجعي): <strong>{formatEgp(d.visaTotalPiasters)}</strong></div>
                   <div>استرداد/مصروف: <strong className="text-[#912018]">-{formatEgp(d.cashRefundsPiasters + d.cashExpensesPiasters)}</strong></div>
                 </div>
@@ -301,9 +301,9 @@ export function CashExpensesView() {
                   </div>
                 )}
                 {d.status === 'closed' && d.countedCashPiasters !== undefined && (
-                  <div className="text-xs text-[#5C6B82] tabular-nums">
+                  <div className="text-xs text-[#4E615C] tabular-nums">
                     الفعلي عند الإغلاق: <strong>{formatEgp(d.countedCashPiasters)}</strong> · الفرق:{' '}
-                    <strong className={(d.variancePiasters || 0) === 0 ? 'text-[#1F7A70]' : 'text-[#912018]'}>
+                    <strong className={(d.variancePiasters || 0) === 0 ? 'text-[#0B3F3A]' : 'text-[#912018]'}>
                       {formatEgp(d.variancePiasters || 0)}
                     </strong>
                   </div>
@@ -318,7 +318,7 @@ export function CashExpensesView() {
                         setHandoverAmtEgp(String(piastersToEgp(d.expectedCashPiasters)));
                         setHandoverNotes('');
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5EAF0] px-3 py-1.5 text-xs font-medium text-[#22304A] cursor-pointer"
+                      className="inline-flex items-center gap-1 rosa-leaf-sm border border-[#E2E7DC] px-3 py-1.5 text-xs font-medium text-[#0B3F3A] cursor-pointer"
                     >
                       <ArrowLeftRight className="h-3.5 w-3.5" /> تسليم عهدة
                     </button>
@@ -329,7 +329,7 @@ export function CashExpensesView() {
                         setCountedEgp(String(piastersToEgp(d.expectedCashPiasters)));
                         setCloseNotes('');
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#22304A] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
+                      className="inline-flex items-center gap-1 rosa-leaf-btn bg-[#0B3F3A] px-3 py-1.5 text-xs font-medium text-white cursor-pointer"
                     >
                       إغلاق الخزنة
                     </button>
@@ -345,26 +345,26 @@ export function CashExpensesView() {
       {tab === 'closing' && canApprove && (
         <div className="space-y-3">
           {branchClosings.map((c) => (
-            <article key={c.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5 space-y-2 text-xs tabular-nums">
+            <article key={c.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5 space-y-2 text-xs tabular-nums">
               <div className="flex items-center justify-between">
-                <div className="text-sm font-semibold text-[#22304A]">إغلاق يوم {formatArabicDate(c.closingDate)}</div>
-                <span className="text-[#5C6B82]">بواسطة {c.closedByName}</span>
+                <div className="text-sm font-semibold text-[#0B3F3A]">إغلاق يوم {formatArabicDate(c.closingDate)}</div>
+                <span className="text-[#4E615C]">بواسطة {c.closedByName}</span>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 pt-2 border-t border-[#EDF1F5]">
                 <div>عهد بداية: <strong>{formatEgp(c.totalOpeningPiasters)}</strong></div>
-                <div>كاش داخل: <strong className="text-[#1F7A70]">{formatEgp(c.totalCashInPiasters)}</strong></div>
+                <div>كاش داخل: <strong className="text-[#0B3F3A]">{formatEgp(c.totalCashInPiasters)}</strong></div>
                 <div>فيزا (مرجعي): <strong>{formatEgp(c.totalVisaInPiasters)}</strong></div>
                 <div>مصروف/استرداد: <strong className="text-[#912018]">{formatEgp(c.totalExpensesPiasters + c.totalRefundsPiasters)}</strong></div>
               </div>
-              <div className="flex flex-wrap gap-4 pt-2 text-[#22304A]">
+              <div className="flex flex-wrap gap-4 pt-2 text-[#0B3F3A]">
                 <span>المتوقع: <strong>{formatEgp(c.expectedNetCashPiasters)}</strong></span>
                 <span>المعدود فعلياً: <strong>{formatEgp(c.actualCountedCashPiasters)}</strong></span>
-                <span>الفرق: <strong className={c.variancePiasters === 0 ? 'text-[#1F7A70]' : 'text-[#912018]'}>{formatEgp(c.variancePiasters)}</strong></span>
+                <span>الفرق: <strong className={c.variancePiasters === 0 ? 'text-[#0B3F3A]' : 'text-[#912018]'}>{formatEgp(c.variancePiasters)}</strong></span>
               </div>
             </article>
           ))}
           {branchClosings.length === 0 && (
-            <div className="rounded-xl border border-[#E5EAF0] bg-white px-6 py-12 text-center text-sm text-[#8896AA]">
+            <div className="rosa-leaf-card border border-[#E2E7DC] bg-white px-6 py-12 text-center text-sm text-[#8896AA]">
               لم يتم تسجيل إغلاق يومي بعد.
             </div>
           )}
@@ -373,9 +373,9 @@ export function CashExpensesView() {
 
       {/* Expenses */}
       {tab === 'expenses' && canApprove && (
-        <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+        <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
           <table className="w-full text-right text-xs">
-            <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+            <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
               <tr>
                 <th className="px-4 py-3 font-medium">التاريخ</th>
                 <th className="px-4 py-3 font-medium">التصنيف</th>
@@ -390,10 +390,10 @@ export function CashExpensesView() {
                 <tr key={e.id}>
                   <td className="px-4 py-3 whitespace-nowrap">{formatArabicDate(e.expenseDate)}</td>
                   <td className="px-4 py-3">{EXP_CAT_LABEL[e.category]}</td>
-                  <td className="px-4 py-3 font-medium text-[#22304A]">{e.title}</td>
-                  <td className="px-4 py-3 text-[#5C6B82]">{e.paymentSource === 'cash_drawer' ? 'الخزنة النقدية' : e.paymentSource === 'bank' ? 'تحويل بنكي' : 'أخرى'}</td>
+                  <td className="px-4 py-3 font-medium text-[#0B3F3A]">{e.title}</td>
+                  <td className="px-4 py-3 text-[#4E615C]">{e.paymentSource === 'cash_drawer' ? 'الخزنة النقدية' : e.paymentSource === 'bank' ? 'تحويل بنكي' : 'أخرى'}</td>
                   <td className="px-4 py-3 font-semibold text-[#912018]">{formatEgp(e.amountPiasters)}</td>
-                  <td className="px-4 py-3 text-[#5C6B82]">{e.recordedByName}</td>
+                  <td className="px-4 py-3 text-[#4E615C]">{e.recordedByName}</td>
                 </tr>
               ))}
               {branchExpenses.length === 0 && (
@@ -406,20 +406,20 @@ export function CashExpensesView() {
 
       {/* Modal: Open Drawer */}
       {openModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">فتح خزنة وردية</h3>
-              <button type="button" onClick={() => setOpenModal(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#5C6B82]" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">فتح خزنة وردية</h3>
+              <button type="button" onClick={() => setOpenModal(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#4E615C]" /></button>
             </div>
             <form onSubmit={handleOpenDrawer} className="mt-4 space-y-3">
-              <input value={shiftLabel} onChange={(e) => setShiftLabel(e.target.value)} placeholder="اسم الوردية" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm" />
-              <input type="number" min={0} step="0.01" value={openingEgp} onChange={(e) => setOpeningEgp(e.target.value)} placeholder="عهدة البداية (ج.م)" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums" />
-              <input value={openNotes} onChange={(e) => setOpenNotes(e.target.value)} placeholder="ملاحظات" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
+              <input value={shiftLabel} onChange={(e) => setShiftLabel(e.target.value)} placeholder="اسم الوردية" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm" />
+              <input type="number" min={0} step="0.01" value={openingEgp} onChange={(e) => setOpeningEgp(e.target.value)} placeholder="عهدة البداية (ج.م)" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums" />
+              <input value={openNotes} onChange={(e) => setOpenNotes(e.target.value)} placeholder="ملاحظات" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
               {openErr && <p className="text-xs text-[#B42318]">{openErr}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setOpenModal(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">فتح الخزنة</button>
+                <button type="button" onClick={() => setOpenModal(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">فتح الخزنة</button>
               </div>
             </form>
           </div>
@@ -428,19 +428,19 @@ export function CashExpensesView() {
 
       {/* Modal: Handover */}
       {handoverDrawer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تسليم عهدة — {handoverDrawer.shiftLabel}</h3>
-              <button type="button" onClick={() => setHandoverDrawer(null)} className="cursor-pointer"><X className="h-4 w-4 text-[#5C6B82]" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تسليم عهدة — {handoverDrawer.shiftLabel}</h3>
+              <button type="button" onClick={() => setHandoverDrawer(null)} className="cursor-pointer"><X className="h-4 w-4 text-[#4E615C]" /></button>
             </div>
             <form onSubmit={handleHandover} className="mt-4 space-y-3">
-              <input value={handoverTo} onChange={(e) => setHandoverTo(e.target.value)} placeholder="اسم الموظف المستلم" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm" />
-              <input type="number" min={0} step="0.01" value={handoverAmtEgp} onChange={(e) => setHandoverAmtEgp(e.target.value)} placeholder="المبلغ المسلّم (ج.م)" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums" />
-              <input value={handoverNotes} onChange={(e) => setHandoverNotes(e.target.value)} placeholder="ملاحظات التسليم" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
+              <input value={handoverTo} onChange={(e) => setHandoverTo(e.target.value)} placeholder="اسم الموظف المستلم" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm" />
+              <input type="number" min={0} step="0.01" value={handoverAmtEgp} onChange={(e) => setHandoverAmtEgp(e.target.value)} placeholder="المبلغ المسلّم (ج.م)" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums" />
+              <input value={handoverNotes} onChange={(e) => setHandoverNotes(e.target.value)} placeholder="ملاحظات التسليم" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setHandoverDrawer(null)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#22304A] px-4 py-2 text-xs font-medium text-white cursor-pointer">تأكيد التسليم</button>
+                <button type="button" onClick={() => setHandoverDrawer(null)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">تأكيد التسليم</button>
               </div>
             </form>
           </div>
@@ -449,19 +449,19 @@ export function CashExpensesView() {
 
       {/* Modal: Close Drawer */}
       {closeTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">إغلاق خزنة {closeTarget.shiftLabel}</h3>
-              <button type="button" onClick={() => setCloseTarget(null)} className="cursor-pointer"><X className="h-4 w-4 text-[#5C6B82]" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-sm rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">إغلاق خزنة {closeTarget.shiftLabel}</h3>
+              <button type="button" onClick={() => setCloseTarget(null)} className="cursor-pointer"><X className="h-4 w-4 text-[#4E615C]" /></button>
             </div>
             <form onSubmit={handleCloseDrawer} className="mt-4 space-y-3">
-              <p className="text-xs text-[#5C6B82] tabular-nums">المتوقع بالدرج: <strong className="text-[#22304A]">{formatEgp(closeTarget.expectedCashPiasters)}</strong></p>
-              <input type="number" min={0} step="0.01" value={countedEgp} onChange={(e) => setCountedEgp(e.target.value)} placeholder="الجرد الفعلي (ج.م)" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums" />
-              <input value={closeNotes} onChange={(e) => setCloseNotes(e.target.value)} placeholder="ملاحظات الإغلاق أو سبب الفرق" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
+              <p className="text-xs text-[#4E615C] tabular-nums">المتوقع بالدرج: <strong className="text-[#0B3F3A]">{formatEgp(closeTarget.expectedCashPiasters)}</strong></p>
+              <input type="number" min={0} step="0.01" value={countedEgp} onChange={(e) => setCountedEgp(e.target.value)} placeholder="الجرد الفعلي (ج.م)" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums" />
+              <input value={closeNotes} onChange={(e) => setCloseNotes(e.target.value)} placeholder="ملاحظات الإغلاق أو سبب الفرق" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setCloseTarget(null)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#22304A] px-4 py-2 text-xs font-medium text-white cursor-pointer">إغلاق نهائي</button>
+                <button type="button" onClick={() => setCloseTarget(null)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">إغلاق نهائي</button>
               </div>
             </form>
           </div>
@@ -470,26 +470,26 @@ export function CashExpensesView() {
 
       {/* Modal: Daily Closing */}
       {clsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">إغلاق يومي للفرع (غير قابل للتعديل)</h3>
-              <button type="button" onClick={() => setClsOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#5C6B82]" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">إغلاق يومي للفرع (غير قابل للتعديل)</h3>
+              <button type="button" onClick={() => setClsOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#4E615C]" /></button>
             </div>
             <form onSubmit={handleDailyClosing} className="mt-4 space-y-3 text-xs">
-              <input type="date" value={clsDate} onChange={(e) => setClsDate(e.target.value)} className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 tabular-nums" />
-              <div className="rounded-lg bg-[#FAFBFC] border border-[#EDF1F5] p-3 space-y-1 tabular-nums">
+              <input type="date" value={clsDate} onChange={(e) => setClsDate(e.target.value)} className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 tabular-nums" />
+              <div className="rosa-leaf-sm bg-[#F8F9F4] border border-[#EDF1F5] p-3 space-y-1 tabular-nums">
                 <div>عهد بداية: {formatEgp(todayPreview.opening)}</div>
                 <div>كاش محصل: +{formatEgp(todayPreview.cashIn)} · فيزا (مرجعي): {formatEgp(todayPreview.visaIn)}</div>
                 <div>مصروفات/استرداد نقدي: -{formatEgp(todayPreview.cashExp + todayPreview.cashRef)}</div>
-                <div className="font-bold text-[#1F7A70] pt-1 border-t border-[#E5EAF0]">صافي النقدية المتوقع: {formatEgp(todayPreview.expected)}</div>
+                <div className="font-bold text-[#0B3F3A] pt-1 border-t border-[#E2E7DC]">صافي النقدية المتوقع: {formatEgp(todayPreview.expected)}</div>
               </div>
-              <input type="number" min={0} step="0.01" value={clsCountedEgp} onChange={(e) => setClsCountedEgp(e.target.value)} placeholder="النقدية المعدودة فعلياً (ج.م)" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums" />
-              <input value={clsNotes} onChange={(e) => setClsNotes(e.target.value)} placeholder="ملاحظات الإغلاق" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3" />
+              <input type="number" min={0} step="0.01" value={clsCountedEgp} onChange={(e) => setClsCountedEgp(e.target.value)} placeholder="النقدية المعدودة فعلياً (ج.م)" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums" />
+              <input value={clsNotes} onChange={(e) => setClsNotes(e.target.value)} placeholder="ملاحظات الإغلاق" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3" />
               {clsErr && <p className="text-[#B42318]">{clsErr}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setClsOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#22304A] px-4 py-2 font-medium text-white cursor-pointer">اعتماد الإغلاق</button>
+                <button type="button" onClick={() => setClsOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 font-medium text-white cursor-pointer">اعتماد الإغلاق</button>
               </div>
             </form>
           </div>
@@ -498,31 +498,31 @@ export function CashExpensesView() {
 
       {/* Modal: Record Expense */}
       {expOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تسجيل مصروف</h3>
-              <button type="button" onClick={() => setExpOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#5C6B82]" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تسجيل مصروف</h3>
+              <button type="button" onClick={() => setExpOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#4E615C]" /></button>
             </div>
             <form onSubmit={handleSaveExpense} className="mt-4 space-y-3">
-              <select value={expForm.category} onChange={(e) => setExpForm({ ...expForm, category: e.target.value as ExpenseCategory })} className="h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-xs">
+              <select value={expForm.category} onChange={(e) => setExpForm({ ...expForm, category: e.target.value as ExpenseCategory })} className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-xs">
                 {Object.entries(EXP_CAT_LABEL).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
               </select>
-              <input value={expForm.title} onChange={(e) => setExpForm({ ...expForm, title: e.target.value })} placeholder="بيان المصروف" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm" />
+              <input value={expForm.title} onChange={(e) => setExpForm({ ...expForm, title: e.target.value })} placeholder="بيان المصروف" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm" />
               <div className="grid grid-cols-2 gap-2">
-                <input type="number" min={0.01} step="0.01" value={expForm.amountEgp} onChange={(e) => setExpForm({ ...expForm, amountEgp: e.target.value })} placeholder="المبلغ (ج.م)" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums" />
-                <input type="date" value={expForm.expenseDate} onChange={(e) => setExpForm({ ...expForm, expenseDate: e.target.value })} className="h-10 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums" />
+                <input type="number" min={0.01} step="0.01" value={expForm.amountEgp} onChange={(e) => setExpForm({ ...expForm, amountEgp: e.target.value })} placeholder="المبلغ (ج.م)" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums" />
+                <input type="date" value={expForm.expenseDate} onChange={(e) => setExpForm({ ...expForm, expenseDate: e.target.value })} className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums" />
               </div>
-              <select value={expForm.paymentSource} onChange={(e) => setExpForm({ ...expForm, paymentSource: e.target.value as 'cash_drawer' | 'bank' | 'other' })} className="h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-xs">
+              <select value={expForm.paymentSource} onChange={(e) => setExpForm({ ...expForm, paymentSource: e.target.value as 'cash_drawer' | 'bank' | 'other' })} className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-xs">
                 <option value="cash_drawer">خصم من الخزنة النقدية</option>
                 <option value="bank">تحويل بنكي</option>
                 <option value="other">مصدر آخر</option>
               </select>
-              <input value={expForm.notes} onChange={(e) => setExpForm({ ...expForm, notes: e.target.value })} placeholder="ملاحظات" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
+              <input value={expForm.notes} onChange={(e) => setExpForm({ ...expForm, notes: e.target.value })} placeholder="ملاحظات" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
               {expErr && <p className="text-xs text-[#B42318]">{expErr}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setExpOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ المصروف</button>
+                <button type="button" onClick={() => setExpOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ المصروف</button>
               </div>
             </form>
           </div>

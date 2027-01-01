@@ -2719,6 +2719,500 @@ try {
     }));
   });
 
+  // ---- Rosa Cards, nationalIdLast4 removal & Patient Balance Wallet ----
+  await check('nationalIdLast4 field is REJECTED on patient create and update', async () => {
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/patients/pt-nid-fail`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      fileNo: 'RS-9901',
+      fullName: 'مريض مرفوض',
+      phone: '+201099887766',
+      gender: 'female',
+      nationalIdLast4: '1234',
+      status: 'active',
+      hasActiveContraindication: false,
+      hasSignedPrivacyConsent: false,
+      walletBalancePiasters: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/patients/pt-maadi`), {
+      nationalIdLast4: '1234',
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
+  await check('Membership card batches: management issues ROSA-xxxx atomically; reception & mismatched ID denied; atomic link works; dual-link & re-link cancelled denied', async () => {
+    // Non-management denied issuing counter, batch, or available cards
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/counters/membershipCards`), {
+      centerId: CENTER_A,
+      nextSeq: 3,
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/cardBatches/batch-rec-fail`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      count: 1,
+      startSeq: 1,
+      endSeq: 1,
+      startCardNumber: 'ROSA-0001',
+      endCardNumber: 'ROSA-0001',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/patientCards/card_ROSA-0001`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      cardNumber: 'ROSA-0001',
+      batchId: 'batch-1',
+      patientId: '',
+      patientName: '',
+      fileNo: '',
+      token: 'itq_card_0123456789abcdef01234567',
+      tokenHash: 'hash_0123456789abcdef01234567',
+      status: 'available',
+      issuedAt: '2026-12-31T10:00:00.000Z',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+
+    // Management denied if doc ID does not match card_<cardNumber>
+    await assertFails(setDoc(doc(bmDb, `centers/${CENTER_A}/patientCards/wrong_id_0001`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      cardNumber: 'ROSA-0001',
+      batchId: 'batch-1',
+      patientId: '',
+      patientName: '',
+      fileNo: '',
+      token: 'itq_card_0123456789abcdef01234567',
+      tokenHash: 'hash_0123456789abcdef01234567',
+      status: 'available',
+      issuedAt: '2026-12-31T10:00:00.000Z',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-bm-maadi',
+    }));
+
+    // Valid: branch_manager issues batch of 2 cards atomically with counter
+    {
+      const issueBatch = writeBatch(bmDb);
+      issueBatch.set(doc(bmDb, `centers/${CENTER_A}/counters/membershipCards`), {
+        centerId: CENTER_A,
+        nextSeq: 3,
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      issueBatch.set(doc(bmDb, `centers/${CENTER_A}/cardBatches/batch-rosa-1`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        count: 2,
+        startSeq: 1,
+        endSeq: 2,
+        startCardNumber: 'ROSA-0001',
+        endCardNumber: 'ROSA-0002',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      issueBatch.set(doc(bmDb, `centers/${CENTER_A}/patientCards/card_ROSA-0001`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        cardNumber: 'ROSA-0001',
+        batchId: 'batch-rosa-1',
+        patientId: '',
+        patientName: '',
+        fileNo: '',
+        token: 'itq_card_aaaa0000bbbb1111cccc2222',
+        tokenHash: 'hash_aaaa0000bbbb1111cccc2222',
+        status: 'available',
+        issuedAt: '2026-12-31T10:00:00.000Z',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      issueBatch.set(doc(bmDb, `centers/${CENTER_A}/patientCards/card_ROSA-0002`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        cardNumber: 'ROSA-0002',
+        batchId: 'batch-rosa-1',
+        patientId: '',
+        patientName: '',
+        fileNo: '',
+        token: 'itq_card_dddd3333eeee4444ffff5555',
+        tokenHash: 'hash_dddd3333eeee4444ffff5555',
+        status: 'available',
+        issuedAt: '2026-12-31T10:00:00.000Z',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      await assertSucceeds(issueBatch.commit());
+    }
+
+    // Valid: reception registers new patient AND links ROSA-0001 atomically
+    {
+      const regBatch = writeBatch(recDb);
+      regBatch.set(doc(recDb, `centers/${CENTER_A}/patients/pt-card-new`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        fileNo: 'RS-2001',
+        fullName: 'ياسمين خالد',
+        phone: '+201022334455',
+        gender: 'female',
+        status: 'active',
+        hasActiveContraindication: false,
+        hasSignedPrivacyConsent: false,
+        walletBalancePiasters: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      regBatch.update(doc(recDb, `centers/${CENTER_A}/patientCards/card_ROSA-0001`), {
+        status: 'linked',
+        patientId: 'pt-card-new',
+        patientName: 'ياسمين خالد',
+        fileNo: 'RS-2001',
+        linkedAt: '2026-12-31T10:05:00.000Z',
+        linkedBy: 'uid-rec-maadi',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(regBatch.commit());
+    }
+
+    // Exploit: dual-linking already linked ROSA-0001 to a second patient DENIED (even for system_admin)
+    await assertFails(updateDoc(doc(recDb, `centers/${CENTER_A}/patientCards/card_ROSA-0001`), {
+      status: 'linked',
+      patientId: 'pt-maadi',
+      patientName: 'مريم حسن',
+      fileNo: 'ITQ-1001',
+      linkedAt: '2026-12-31T10:06:00.000Z',
+      linkedBy: 'uid-rec-maadi',
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/patientCards/card_ROSA-0001`), {
+      status: 'linked',
+      patientId: 'pt-maadi',
+      patientName: 'مريم حسن',
+      fileNo: 'ITQ-1001',
+      linkedAt: '2026-12-31T10:06:00.000Z',
+      linkedBy: 'uid-console-admin',
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Valid: cancel lost card ROSA-0001 and replace with ROSA-0002 atomically
+    {
+      const replaceBatch = writeBatch(recDb);
+      replaceBatch.update(doc(recDb, `centers/${CENTER_A}/patientCards/card_ROSA-0001`), {
+        status: 'cancelled',
+        revokedAt: '2026-12-31T10:10:00.000Z',
+        revokedBy: 'uid-rec-maadi',
+        revokeReason: 'فقدان الكارت',
+        updatedAt: serverTimestamp(),
+      });
+      replaceBatch.update(doc(recDb, `centers/${CENTER_A}/patientCards/card_ROSA-0002`), {
+        status: 'linked',
+        patientId: 'pt-card-new',
+        patientName: 'ياسمين خالد',
+        fileNo: 'RS-2001',
+        linkedAt: '2026-12-31T10:10:00.000Z',
+        linkedBy: 'uid-rec-maadi',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(replaceBatch.commit());
+    }
+
+    // Exploit: cancelled card cannot be re-linked or reactivated
+    await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/patientCards/card_ROSA-0001`), {
+      status: 'linked',
+      patientId: 'pt-maadi',
+      patientName: 'مريم حسن',
+      fileNo: 'ITQ-1001',
+      linkedAt: '2026-12-31T10:15:00.000Z',
+      linkedBy: 'uid-console-admin',
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
+  await check('Patient wallet balance: manual edit blocked even for system_admin; atomic deposit/invoice_deduction/refund enforced; negative balance denied', async () => {
+    // Seed an open cash drawer and an unpaid invoice for pt-maadi
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const ts = new Date();
+      await setDoc(doc(db, `centers/${CENTER_A}/cashDrawers/drw-wallet-1`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        openingCashPiasters: 10000,
+        cashPaymentsPiasters: 0,
+        visaTotalPiasters: 0,
+        cashRefundsPiasters: 0,
+        cashExpensesPiasters: 0,
+        expectedCashPiasters: 10000,
+        status: 'open',
+        createdAt: ts,
+        updatedAt: ts,
+        createdBy: 'uid-rec-maadi',
+      });
+      await setDoc(doc(db, `centers/${CENTER_A}/invoices/inv-wallet-1`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        subtotalPiasters: 30000,
+        discountPiasters: 0,
+        discountStatus: 'none',
+        totalPiasters: 30000,
+        paidPiasters: 0,
+        remainingPiasters: 30000,
+        status: 'unpaid',
+        createdAt: ts,
+        updatedAt: ts,
+        createdBy: 'uid-rec-maadi',
+      });
+    });
+
+    // Exploit: creating patient with positive wallet balance or lastLedgerEntryId denied
+    await assertFails(setDoc(doc(recDb, `centers/${CENTER_A}/patients/pt-pos-bal`), {
+      centerId: CENTER_A,
+      branchId: 'br-maadi',
+      fileNo: 'RS-3001',
+      fullName: 'رصيد مزيف',
+      phone: '+201066778899',
+      gender: 'male',
+      status: 'active',
+      walletBalancePiasters: 50000,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: 'uid-rec-maadi',
+    }));
+
+    // Exploit: direct manual edit of walletBalancePiasters DENIED for EVERY role including system_admin
+    for (const db of [recDb, bmDb, adminDb]) {
+      await assertFails(updateDoc(doc(db, `centers/${CENTER_A}/patients/pt-maadi`), {
+        walletBalancePiasters: 100000,
+        updatedAt: serverTimestamp(),
+      }));
+    }
+
+    // Exploit: cash deposit without open drawer update denied
+    {
+      const badDep = writeBatch(recDb);
+      badDep.set(doc(recDb, `centers/${CENTER_A}/patientLedger/led_bad_nodrw`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        type: 'deposit',
+        method: 'cash',
+        amountPiasters: 50000,
+        signedDeltaPiasters: 50000,
+        balanceBeforePiasters: 0,
+        balanceAfterPiasters: 50000,
+        entryDate: '2026-12-31',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      badDep.update(doc(recDb, `centers/${CENTER_A}/patients/pt-maadi`), {
+        walletBalancePiasters: 50000,
+        lastLedgerEntryId: 'led_bad_nodrw',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(badDep.commit());
+    }
+
+    // Valid: atomic cash deposit + open cash drawer + patient balance (0 -> 50000)
+    {
+      const depOk = writeBatch(recDb);
+      depOk.set(doc(recDb, `centers/${CENTER_A}/patientLedger/led_dep_001`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        type: 'deposit',
+        method: 'cash',
+        amountPiasters: 50000,
+        signedDeltaPiasters: 50000,
+        balanceBeforePiasters: 0,
+        balanceAfterPiasters: 50000,
+        entryDate: '2026-12-31',
+        cashDrawerId: 'drw-wallet-1',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      depOk.update(doc(recDb, `centers/${CENTER_A}/patients/pt-maadi`), {
+        walletBalancePiasters: 50000,
+        lastLedgerEntryId: 'led_dep_001',
+        updatedAt: serverTimestamp(),
+      });
+      depOk.update(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-wallet-1`), {
+        cashPaymentsPiasters: 50000,
+        expectedCashPiasters: 60000,
+        lastMovementId: 'led_dep_001',
+        lastMovementType: 'wallet_deposit',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(depOk.commit());
+    }
+
+    // Valid: atomic invoice payment from wallet (50000 -> 20000, invoice paid 0 -> 30000, no drawer)
+    {
+      const payWallet = writeBatch(recDb);
+      payWallet.set(doc(recDb, `centers/${CENTER_A}/patientLedger/led_ded_001`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        type: 'invoice_deduction',
+        method: 'wallet',
+        amountPiasters: 30000,
+        signedDeltaPiasters: -30000,
+        balanceBeforePiasters: 50000,
+        balanceAfterPiasters: 20000,
+        entryDate: '2026-12-31',
+        invoiceId: 'inv-wallet-1',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      payWallet.set(doc(recDb, `centers/${CENTER_A}/payments/pay_wal_001`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        invoiceId: 'inv-wallet-1',
+        patientId: 'pt-maadi',
+        method: 'wallet',
+        amountPiasters: 30000,
+        walletLedgerId: 'led_ded_001',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      payWallet.update(doc(recDb, `centers/${CENTER_A}/patients/pt-maadi`), {
+        walletBalancePiasters: 20000,
+        lastLedgerEntryId: 'led_ded_001',
+        updatedAt: serverTimestamp(),
+      });
+      payWallet.update(doc(recDb, `centers/${CENTER_A}/invoices/inv-wallet-1`), {
+        paidPiasters: 30000,
+        remainingPiasters: 0,
+        status: 'paid',
+        lastPaymentId: 'pay_wal_001',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(payWallet.commit());
+    }
+
+    // Exploit: reception CANNOT issue wallet refund (management only)
+    {
+      const recRefund = writeBatch(recDb);
+      recRefund.set(doc(recDb, `centers/${CENTER_A}/patientLedger/led_ref_rec`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        type: 'refund',
+        method: 'cash',
+        amountPiasters: 5000,
+        signedDeltaPiasters: -5000,
+        balanceBeforePiasters: 20000,
+        balanceAfterPiasters: 15000,
+        entryDate: '2026-12-31',
+        cashDrawerId: 'drw-wallet-1',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-rec-maadi',
+      });
+      recRefund.update(doc(recDb, `centers/${CENTER_A}/patients/pt-maadi`), {
+        walletBalancePiasters: 15000,
+        lastLedgerEntryId: 'led_ref_rec',
+        updatedAt: serverTimestamp(),
+      });
+      recRefund.update(doc(recDb, `centers/${CENTER_A}/cashDrawers/drw-wallet-1`), {
+        cashRefundsPiasters: 5000,
+        expectedCashPiasters: 55000,
+        lastMovementId: 'led_ref_rec',
+        lastMovementType: 'wallet_refund',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(recRefund.commit());
+    }
+
+    // Exploit: over-refund causing negative balance denied even for branch_manager
+    {
+      const overRefund = writeBatch(bmDb);
+      overRefund.set(doc(bmDb, `centers/${CENTER_A}/patientLedger/led_ref_over`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        type: 'refund',
+        method: 'cash',
+        amountPiasters: 25000,
+        signedDeltaPiasters: -25000,
+        balanceBeforePiasters: 20000,
+        balanceAfterPiasters: -5000,
+        entryDate: '2026-12-31',
+        cashDrawerId: 'drw-wallet-1',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      overRefund.update(doc(bmDb, `centers/${CENTER_A}/patients/pt-maadi`), {
+        walletBalancePiasters: -5000,
+        lastLedgerEntryId: 'led_ref_over',
+        updatedAt: serverTimestamp(),
+      });
+      overRefund.update(doc(bmDb, `centers/${CENTER_A}/cashDrawers/drw-wallet-1`), {
+        cashRefundsPiasters: 25000,
+        expectedCashPiasters: 35000,
+        lastMovementId: 'led_ref_over',
+        lastMovementType: 'wallet_refund',
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(overRefund.commit());
+    }
+
+    // Valid: branch_manager atomic cash refund (20000 -> 15000) with open drawer
+    {
+      const okRefund = writeBatch(bmDb);
+      okRefund.set(doc(bmDb, `centers/${CENTER_A}/patientLedger/led_ref_ok`), {
+        centerId: CENTER_A,
+        branchId: 'br-maadi',
+        patientId: 'pt-maadi',
+        type: 'refund',
+        method: 'cash',
+        amountPiasters: 5000,
+        signedDeltaPiasters: -5000,
+        balanceBeforePiasters: 20000,
+        balanceAfterPiasters: 15000,
+        entryDate: '2026-12-31',
+        cashDrawerId: 'drw-wallet-1',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: 'uid-bm-maadi',
+      });
+      okRefund.update(doc(bmDb, `centers/${CENTER_A}/patients/pt-maadi`), {
+        walletBalancePiasters: 15000,
+        lastLedgerEntryId: 'led_ref_ok',
+        updatedAt: serverTimestamp(),
+      });
+      okRefund.update(doc(bmDb, `centers/${CENTER_A}/cashDrawers/drw-wallet-1`), {
+        cashRefundsPiasters: 5000,
+        expectedCashPiasters: 55000,
+        lastMovementId: 'led_ref_ok',
+        lastMovementType: 'wallet_refund',
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(okRefund.commit());
+    }
+
+    // Ledger entries are strictly append-only (no update or delete)
+    await assertFails(updateDoc(doc(adminDb, `centers/${CENTER_A}/patientLedger/led_dep_001`), {
+      amountPiasters: 999999,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(deleteDoc(doc(adminDb, `centers/${CENTER_A}/patientLedger/led_dep_001`)));
+  });
+
   console.log(`\nALL ${passed} EMULATOR RULE TESTS PASSED.`);
 } finally {
   await testEnv.cleanup();

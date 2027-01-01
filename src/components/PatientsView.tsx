@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Plus, X, AlertTriangle, GitMerge, ChevronLeft, Search } from 'lucide-react';
+import { Plus, X, AlertTriangle, GitMerge, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useItqan, type DuplicateGroup } from '../context/ItqanContext';
 import { formatEgyptPhoneDisplay, normalizeArabicName } from '../lib/money';
 import { getRoleMeta } from '../lib/rbac';
-import { patientInputSchema } from '../lib/validation';
 import type { Patient } from '../types/domain';
+import { RegisterPatientModal } from './RegisterPatientModal';
+import {
+  getTomorrowReminderStatus,
+  TomorrowRemindersModal,
+  WhatsAppIcon,
+} from './TomorrowRemindersModal';
 
 interface Props {
   onOpenPatient: (patientId: string) => void;
@@ -15,42 +21,41 @@ export function PatientsView({ onOpenPatient }: Props) {
     session,
     patients,
     branches,
-    packageTemplates,
+    accessibleBranches,
     activeBranchId,
+    appointments,
+    messageLogs,
     duplicateGroups,
-    savePatient,
     mergePatients,
   } = useItqan();
+  const { t, lang, isRtl } = useI18n();
+  const isEn = lang === 'en';
+  const RowChevron = isRtl ? ChevronLeft : ChevronRight;
 
   const canMerge = session ? getRoleMeta(session.role).canMergePatients : false;
   const isSysAdmin = session?.role === 'system_admin';
+  const canSendReminders =
+    session?.role === 'system_admin' ||
+    session?.role === 'branch_manager' ||
+    session?.role === 'reception';
 
   const [queryText, setQueryText] = useState('');
   const [branchScope, setBranchScope] = useState<'current' | 'all'>(isSysAdmin ? 'all' : 'current');
   const [showMerged, setShowMerged] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
   const [mergeGroup, setMergeGroup] = useState<DuplicateGroup | null>(null);
   const [primaryId, setPrimaryId] = useState<string>('');
-  const [error, setError] = useState('');
 
-  const [form, setForm] = useState({
-    branchId: activeBranchId,
-    fullName: '',
-    phone: '',
-    secondaryPhone: '',
-    nationalIdLast4: '',
-    gender: 'female' as 'female' | 'male',
-    birthDate: '',
-    city: 'القاهرة',
-    source: 'زيارة مباشرة',
-    offerId: '',
-    offerName: '',
-    whatsappConsent: false,
-    whatsappConsentAt: '',
-    emergencyName: '',
-    emergencyPhone: '',
-    notes: '',
-  });
+  const tomorrowPending = useMemo(() => {
+    if (!canSendReminders) return 0;
+    const ids = isSysAdmin ? accessibleBranches.map((b) => b.id) : [activeBranchId];
+    return getTomorrowReminderStatus({
+      appointments,
+      messageLogs,
+      branchIds: ids,
+    }).pendingCount;
+  }, [canSendReminders, isSysAdmin, accessibleBranches, activeBranchId, appointments, messageLogs]);
 
   const filtered = useMemo(() => {
     const q = normalizeArabicName(queryText);
@@ -67,42 +72,6 @@ export function PatientsView({ onOpenPatient }: Props) {
   }, [patients, showMerged, branchScope, activeBranchId, queryText]);
 
   const branchName = (id: string) => branches.find((b) => b.id === id)?.name || id;
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    const selectedOffer = packageTemplates.find((t) => t.id === form.offerId);
-    const parsed = patientInputSchema.safeParse({
-      ...form,
-      offerName: selectedOffer?.name || '',
-      whatsappConsentAt: form.whatsappConsent ? new Date().toISOString() : '',
-    });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message || 'راجع البيانات المدخلة.');
-      return;
-    }
-    const created = await savePatient(parsed.data);
-    setCreateOpen(false);
-    setForm({
-      branchId: activeBranchId,
-      fullName: '',
-      phone: '',
-      secondaryPhone: '',
-      nationalIdLast4: '',
-      gender: 'female',
-      birthDate: '',
-      city: 'القاهرة',
-      source: 'زيارة مباشرة',
-      offerId: '',
-      offerName: '',
-      whatsappConsent: false,
-      whatsappConsentAt: '',
-      emergencyName: '',
-      emergencyPhone: '',
-      notes: '',
-    });
-    onOpenPatient(created.id);
-  };
 
   const openMergeModal = (group: DuplicateGroup) => {
     setMergeGroup(group);
@@ -122,23 +91,38 @@ export function PatientsView({ onOpenPatient }: Props) {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-[#22304A]">المرضى</h1>
-          <p className="mt-1 text-xs text-[#5C6B82] tabular-nums">
-            {filtered.length} ملف · أرشفة ودمج آمن بدون حذف نهائي للسجلات.
+          <h1 className="text-2xl font-bold text-[#0B3F3A]">{t.patients.title}</h1>
+          <p className="mt-1 text-xs text-[#4E615C] tabular-nums">
+            {isEn
+              ? `${filtered.length} files · Safe archiving and merging with no permanent deletion.`
+              : `${filtered.length} ملف · أرشفة ودمج آمن بدون حذف نهائي للسجلات.`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setForm((f) => ({ ...f, branchId: activeBranchId }));
-            setError('');
-            setCreateOpen(true);
-          }}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-          <span>تسجيل مريض</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {canSendReminders && (
+            <button
+              type="button"
+              onClick={() => setRemindersOpen(true)}
+              className="relative inline-flex min-h-[44px] items-center gap-2 rosa-leaf-btn border border-[#B8CD34] bg-[#E5EEBE] px-4 py-2 text-xs font-bold text-[#0B3F3A] hover:bg-[#d8e6a3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <WhatsAppIcon className="h-4 w-4 text-[#0B3F3A]" />
+              <span>{isEn ? 'Reminder' : 'تذكير'}</span>
+              {tomorrowPending > 0 && (
+                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#0B3F3A] px-1.5 text-[11px] font-bold text-[#B8CD34] tabular-nums">
+                  {tomorrowPending}
+                </span>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-bold text-white hover:bg-[#082F2B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="h-4 w-4 text-[#B8CD34]" aria-hidden="true" />
+            <span>{t.patients.addBtn}</span>
+          </button>
+        </div>
       </div>
 
       {/* Duplicate Alert Strip */}
@@ -146,12 +130,12 @@ export function PatientsView({ onOpenPatient }: Props) {
         <div className="rounded-xl border border-[#F0D9C8] bg-[#FBF1EA]/70 p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5">
-              <GitMerge className="mt-0.5 h-4 w-4 shrink-0 text-[#8F492C]" />
+              <GitMerge className="mt-0.5 h-4 w-4 shrink-0 text-[#8F492C]" aria-hidden="true" />
               <div>
-                <h2 className="text-sm font-semibold text-[#22304A]">
-                  تم رصد {duplicateGroups.length} حالة محتملة لملفات مكررة
+                <h2 className="text-sm font-bold text-[#0B3F3A]">
+                  {t.patients.duplicatesBanner(duplicateGroups.length)}
                 </h2>
-                <p className="mt-0.5 text-xs text-[#5C6B82]">
+                <p className="mt-0.5 text-xs text-[#4E615C]">
                   {duplicateGroups[0].patients.map((p) => `${p.fullName} (${p.fileNo})`).join(' · ')} —{' '}
                   {duplicateGroups[0].reason}
                 </p>
@@ -160,9 +144,9 @@ export function PatientsView({ onOpenPatient }: Props) {
             <button
               type="button"
               onClick={() => openMergeModal(duplicateGroups[0])}
-              className="min-h-[38px] rounded-lg border border-[#8F492C]/30 bg-white px-4 py-1.5 text-xs font-semibold text-[#8F492C] hover:bg-[#FBF1EA] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[44px] rosa-leaf-sm border border-[#8F492C]/30 bg-white px-4 py-1.5 text-xs font-bold text-[#8F492C] hover:bg-[#FBF1EA] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              مراجعة ودمج الآن
+              {isEn ? 'Review & Merge' : 'مراجعة ودمج الآن'}
             </button>
           </div>
         </div>
@@ -171,74 +155,79 @@ export function PatientsView({ onOpenPatient }: Props) {
       {/* Search & filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8896AA]" />
+          <Search
+            className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E7E79]"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
-            placeholder="تصفية بالاسم، رقم الملف، أو الموبايل..."
-            className="h-10 w-full rounded-lg border border-[#E5EAF0] bg-white pr-9 pl-3 text-sm focus:border-[#1F7A70] focus:outline-none"
+            placeholder={t.patients.searchPlaceholder}
+            className="min-h-[44px] w-full rosa-leaf-sm border border-[#E2E7DC] bg-white ps-10 pe-3 text-sm text-[#0B3F3A] placeholder:text-[#6E7E79] focus:border-[#0B3F3A] focus:outline-none"
           />
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
           {isSysAdmin && (
-            <div className="inline-flex rounded-lg bg-[#F1F4F8] p-1">
+            <div className="inline-flex rosa-leaf-sm border border-[#E2E7DC] bg-white p-1">
               <button
                 type="button"
                 onClick={() => setBranchScope('current')}
-                className={`rounded-md px-3 py-1 font-medium cursor-pointer ${
-                  branchScope === 'current' ? 'bg-white text-[#22304A] shadow-xs' : 'text-[#5C6B82]'
+                className={`min-h-[44px] rosa-leaf-sm px-3 py-1 font-bold cursor-pointer ${
+                  branchScope === 'current' ? 'bg-[#B8CD34] text-[#0B3F3A]' : 'text-[#4E615C]'
                 }`}
               >
-                الفرع الحالي
+                {isEn ? 'Current Branch' : 'الفرع الحالي'}
               </button>
               <button
                 type="button"
                 onClick={() => setBranchScope('all')}
-                className={`rounded-md px-3 py-1 font-medium cursor-pointer ${
-                  branchScope === 'all' ? 'bg-white text-[#22304A] shadow-xs' : 'text-[#5C6B82]'
+                className={`min-h-[44px] rosa-leaf-sm px-3 py-1 font-bold cursor-pointer ${
+                  branchScope === 'all' ? 'bg-[#B8CD34] text-[#0B3F3A]' : 'text-[#4E615C]'
                 }`}
               >
-                كل الفروع
+                {isEn ? 'All Branches' : 'كل الفروع'}
               </button>
             </div>
           )}
-          <label className="inline-flex items-center gap-1.5 text-[#5C6B82] cursor-pointer">
+          <label className="inline-flex min-h-[44px] items-center gap-1.5 text-[#4E615C] font-bold cursor-pointer">
             <input
               type="checkbox"
               checked={showMerged}
               onChange={(e) => setShowMerged(e.target.checked)}
-              className="h-4 w-4 accent-[#1F7A70]"
+              className="h-4 w-4 accent-[#0B3F3A]"
             />
-            <span>إظهار المدموجة</span>
+            <span>{isEn ? 'Show merged' : 'إظهار المدموجة'}</span>
           </label>
         </div>
       </div>
 
       {/* Patient Rows */}
-      <div className="overflow-hidden rounded-xl border border-[#E5EAF0] bg-white">
-        <div className="divide-y divide-[#EDF1F5]">
+      <div className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
+        <div className="divide-y divide-[#E2E7DC]">
           {filtered.map((p: Patient) => (
             <button
               key={p.id}
               type="button"
               onClick={() => onOpenPatient(p.id)}
-              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-start hover:bg-[#FAFBFC] transition-colors cursor-pointer"
+              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-start hover:bg-[#F8F9F4] transition-colors cursor-pointer"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-[#22304A]">{p.fullName}</span>
+                  <span className="text-sm font-bold text-[#0B3F3A]">{p.fullName}</span>
                   {p.hasActiveContraindication && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#B42318]">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      <span>مانع طبي</span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7D221A]">
+                      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isEn ? 'Contraindication' : 'مانع طبي'}</span>
                     </span>
                   )}
                   {p.status === 'merged' && (
-                    <span className="text-[11px] font-medium text-[#8F492C]">مدمج (مؤرشف)</span>
+                    <span className="text-[11px] font-bold text-[#8F492C]">
+                      {isEn ? 'Merged (archived)' : 'مدمج (مؤرشف)'}
+                    </span>
                   )}
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5C6B82] tabular-nums">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#4E615C] tabular-nums">
                   <span>{p.fileNo}</span>
                   <span aria-hidden="true">·</span>
                   <span dir="ltr">{formatEgyptPhoneDisplay(p.phone)}</span>
@@ -247,213 +236,75 @@ export function PatientsView({ onOpenPatient }: Props) {
                   {p.offerName && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-[#0B3F3A]">عرض: {p.offerName}</span>
+                      <span className="font-bold text-[#0B3F3A]">
+                        {isEn ? `Offer: ${p.offerName}` : `عرض: ${p.offerName}`}
+                      </span>
                     </>
                   )}
                   <span aria-hidden="true">·</span>
-                  <span>{p.hasSignedPrivacyConsent ? 'إقرار خصوصية موقع' : 'بدون إقرار خصوصية'}</span>
+                  <span>
+                    {p.hasSignedPrivacyConsent
+                      ? isEn
+                        ? 'Privacy consent signed'
+                        : 'إقرار خصوصية موقع'
+                      : isEn
+                        ? 'Consent missing'
+                        : 'بدون إقرار خصوصية'}
+                  </span>
                 </div>
               </div>
-              <ChevronLeft className="h-4 w-4 shrink-0 text-[#8896AA]" />
+              <RowChevron className="h-4 w-4 shrink-0 text-[#6E7E79]" aria-hidden="true" />
             </button>
           ))}
           {filtered.length === 0 && (
-            <div className="px-5 py-12 text-center text-sm text-[#8896AA]">
-              لا توجد ملفات مطابقة للبحث الحالي.
+            <div className="px-5 py-12 text-center text-sm text-[#6E7E79]">
+              {t.patients.empty}
             </div>
           )}
         </div>
       </div>
 
-      {/* Create Patient Modal */}
+      {/* Create Patient Modal (reuses RegisterPatientModal with atomic optional card linking) */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#22304A]/40 p-0 sm:items-center sm:p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-t-2xl sm:rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3.5">
-              <h2 className="text-base font-semibold text-[#22304A]">تسجيل مريض جديد</h2>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#5C6B82] hover:bg-[#F3F6F9] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <form onSubmit={handleCreate} className="mt-4 space-y-3.5">
-              <div>
-                <label className="block text-xs font-medium text-[#22304A]">الاسم الكامل</label>
-                <input
-                  value={form.fullName}
-                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                  placeholder="مثال: سارة محمد علي"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
-                />
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">رقم الموبايل (مصر)</label>
-                  <input
-                    type="tel"
-                    dir="ltr"
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="01012345678"
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums focus:border-[#1F7A70] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">الفرع</label>
-                  <select
-                    value={form.branchId}
-                    onChange={(e) => setForm({ ...form, branchId: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
-                  >
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">النوع</label>
-                  <select
-                    value={form.gender}
-                    onChange={(e) => setForm({ ...form, gender: e.target.value as 'female' | 'male' })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
-                  >
-                    <option value="female">أنثى</option>
-                    <option value="male">ذكر</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">تاريخ الميلاد</label>
-                  <input
-                    type="date"
-                    value={form.birthDate}
-                    onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums focus:border-[#1F7A70] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">آخر 4 أرقام من القومي</label>
-                  <input
-                    dir="ltr"
-                    maxLength={4}
-                    value={form.nationalIdLast4}
-                    onChange={(e) =>
-                      setForm({ ...form, nationalIdLast4: e.target.value.replace(/\D/g, '').slice(0, 4) })
-                    }
-                    placeholder="4821"
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums focus:border-[#1F7A70] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">المصدر</label>
-                  <select
-                    value={form.source}
-                    onChange={(e) => setForm({ ...form, source: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
-                  >
-                    <option value="زيارة مباشرة">زيارة مباشرة</option>
-                    <option value="توصية مريض">توصية مريض</option>
-                    <option value="إنستجرام">إنستجرام</option>
-                    <option value="واتساب">واتساب</option>
-                    <option value="بحث جوجل">بحث جوجل</option>
-                    <option value="عرض / باقة">عرض / باقة</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[#22304A]">العرض الذي جاء منه المريض (اختياري)</label>
-                  <select
-                    value={form.offerId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      const match = packageTemplates.find((t) => t.id === id);
-                      setForm({ ...form, offerId: id, offerName: match?.name || '' });
-                    }}
-                    className="mt-1 h-11 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
-                  >
-                    <option value="">بدون عرض محدد</option>
-                    {packageTemplates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                        {t.isOffer ? ' (عرض)' : ''}
-                        {t.endDate ? ` — حتى ${t.endDate}` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <label className="sm:col-span-2 flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] px-3 text-xs font-semibold text-[#0B3F3A] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.whatsappConsent}
-                    onChange={(e) => setForm({ ...form, whatsappConsent: e.target.checked })}
-                    className="h-4 w-4 accent-[#0B3F3A]"
-                  />
-                  <span>موافقة المريض على استقبال رسائل واتساب الإدارية (تأكيد، تذكير، رصيد)</span>
-                </label>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">جهة اتصال للطوارئ</label>
-                  <input
-                    value={form.emergencyName}
-                    onChange={(e) => setForm({ ...form, emergencyName: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#22304A]">رقم الطوارئ</label>
-                  <input
-                    dir="ltr"
-                    value={form.emergencyPhone}
-                    onChange={(e) => setForm({ ...form, emergencyPhone: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums focus:border-[#1F7A70] focus:outline-none"
-                  />
-                </div>
-              </div>
+        <RegisterPatientModal
+          open={createOpen}
+          defaultBranchId={activeBranchId}
+          onClose={() => setCreateOpen(false)}
+          onCreated={(created) => {
+            onOpenPatient(created.id);
+          }}
+        />
+      )}
 
-              {error && <p className="text-xs font-medium text-[#B42318]">{error}</p>}
-
-              <div className="flex justify-end gap-2 border-t border-[#E5EAF0] pt-4">
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(false)}
-                  className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-sm text-[#5C6B82] hover:bg-[#F3F6F9] cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#1F7A70] px-5 py-2 text-sm font-medium text-white hover:bg-[#186259] cursor-pointer"
-                >
-                  إنشاء الملف
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {remindersOpen && (
+        <TomorrowRemindersModal
+          open={remindersOpen}
+          onClose={() => setRemindersOpen(false)}
+        />
       )}
 
       {/* Side-by-Side Merge Duplicates Modal */}
       {mergeGroup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-2xl rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#E5EAF0] pb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4">
+          <div className="w-full max-w-2xl rosa-leaf-card border border-[#E2E7DC] bg-white p-6 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[#E2E7DC] pb-4">
               <div>
-                <h2 className="text-base font-semibold text-[#22304A]">دمج السجلات المكررة</h2>
-                <p className="mt-0.5 text-xs text-[#5C6B82]">
-                  اختر الملف الأساسي الذي ستُنقل إليه جميع المواعيد والإقرارات والبيانات الطبية.
-                  سيُؤرشف الملف الآخر ولا يُحذف نهائياً.
+                <h2 className="text-base font-bold text-[#0B3F3A]">
+                  {isEn ? 'Merge Duplicate Records' : 'دمج السجلات المكررة'}
+                </h2>
+                <p className="mt-0.5 text-xs text-[#4E615C]">
+                  {isEn
+                    ? 'Select the primary record to receive all appointments, consents, and medical data. The other file will be archived.'
+                    : 'اختر الملف الأساسي الذي ستُنقل إليه جميع المواعيد والإقرارات والبيانات الطبية. سيُؤرشف الملف الآخر ولا يُحذف نهائياً.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setMergeGroup(null)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#5C6B82] hover:bg-[#F3F6F9] cursor-pointer"
+                aria-label={t.common.close}
+                className="flex h-11 w-11 items-center justify-center rosa-leaf-sm text-[#4E615C] hover:bg-[#F8F9F4] cursor-pointer"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
@@ -467,23 +318,37 @@ export function PatientsView({ onOpenPatient }: Props) {
                     onClick={() => setPrimaryId(p.id)}
                     className={`rounded-xl border p-4 text-start transition-colors cursor-pointer ${
                       isPrimary
-                        ? 'border-[#1F7A70] bg-[#EBF4F3]/60'
-                        : 'border-[#E5EAF0] bg-[#FAFBFC] hover:border-[#CFD8E3]'
+                        ? 'border-[#0B3F3A] bg-[#F5F8E2]/60'
+                        : 'border-[#E2E7DC] bg-[#F8F9F4] hover:border-[#0B3F3A]'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[#22304A] tabular-nums">{p.fileNo}</span>
-                      <span className={isPrimary ? 'font-semibold text-[#1F7A70]' : 'text-[#8896AA]'}>
-                        {isPrimary ? 'الملف الأساسي' : 'سيُؤرشف داخله'}
+                      <span className="font-bold text-[#0B3F3A] tabular-nums">{p.fileNo}</span>
+                      <span className={isPrimary ? 'font-bold text-[#0B3F3A]' : 'text-[#6E7E79]'}>
+                        {isPrimary
+                          ? isEn
+                            ? 'Primary Record'
+                            : 'الملف الأساسي'
+                          : isEn
+                            ? 'Will be archived'
+                            : 'سيُؤرشف داخله'}
                       </span>
                     </div>
-                    <div className="mt-2 text-sm font-semibold text-[#22304A]">{p.fullName}</div>
-                    <div className="mt-1 space-y-1 text-xs text-[#5C6B82]">
-                      <div dir="ltr" className="text-right tabular-nums">
+                    <div className="mt-2 text-sm font-bold text-[#0B3F3A]">{p.fullName}</div>
+                    <div className="mt-1 space-y-1 text-xs text-[#4E615C]">
+                      <div dir="ltr" className="text-start tabular-nums">
                         {formatEgyptPhoneDisplay(p.phone)}
                       </div>
                       <div>{branchName(p.branchId)} · {p.source}</div>
-                      <div>{p.hasSignedPrivacyConsent ? 'إقرار خصوصية موقع' : 'بدون إقرار خصوصية'}</div>
+                      <div>
+                        {p.hasSignedPrivacyConsent
+                          ? isEn
+                            ? 'Privacy consent signed'
+                            : 'إقرار خصوصية موقع'
+                          : isEn
+                            ? 'Consent missing'
+                            : 'بدون إقرار خصوصية'}
+                      </div>
                       {p.notes && <div className="text-[11px]">{p.notes}</div>}
                     </div>
                   </button>
@@ -491,20 +356,20 @@ export function PatientsView({ onOpenPatient }: Props) {
               })}
             </div>
 
-            <div className="mt-6 flex justify-end gap-2 border-t border-[#E5EAF0] pt-4">
+            <div className="mt-6 flex justify-end gap-2 border-t border-[#E2E7DC] pt-4">
               <button
                 type="button"
                 onClick={() => setMergeGroup(null)}
-                className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-sm text-[#5C6B82] hover:bg-[#F3F6F9] cursor-pointer"
+                className="min-h-[44px] rosa-leaf-sm border border-[#E2E7DC] px-4 text-sm font-bold text-[#4E615C] hover:bg-[#F8F9F4] cursor-pointer"
               >
-                إلغاء
+                {t.common.cancel}
               </button>
               <button
                 type="button"
                 onClick={handleMerge}
-                className="rounded-lg bg-[#1F7A70] px-5 py-2 text-sm font-medium text-white hover:bg-[#186259] cursor-pointer"
+                className="min-h-[44px] rosa-leaf-btn bg-[#0B3F3A] px-5 text-sm font-bold text-white hover:bg-[#082F2B] cursor-pointer"
               >
-                تأكيد الدمج الآمن
+                {isEn ? 'Confirm Safe Merge' : 'تأكيد الدمج الآمن'}
               </button>
             </div>
           </div>

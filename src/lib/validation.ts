@@ -9,6 +9,7 @@ export const branchInputSchema = z.object({
   city: z.string().trim().min(2, 'المدينة مطلوبة').max(80),
   address: z.string().trim().max(240).optional().default(''),
   phone: z.string().trim().min(8, 'رقم الهاتف غير صحيح').max(20),
+  whatsappPhones: z.string().trim().max(240).optional().default(''),
   hours: z.string().trim().max(120).optional().default('10:00 ص – 10:00 م'),
   roomsCount: z.coerce.number().int().min(1, 'عدد الغرف 1 على الأقل').max(200),
   isActive: z.boolean().default(true),
@@ -111,12 +112,6 @@ export const patientInputSchema = z.object({
     .transform((v) => normalizeEgyptPhone(v))
     .refine((v) => /^\+201[0125][0-9]{8}$/.test(v), 'أدخل رقم موبايل مصري صحيح (مثال: 01012345678)'),
   secondaryPhone: z.string().trim().max(20).optional().default(''),
-  nationalIdLast4: z
-    .string()
-    .trim()
-    .refine((v) => v === '' || /^\d{4}$/.test(v), 'آخر 4 أرقام من الرقم القومي فقط')
-    .optional()
-    .default(''),
   gender: z.enum(['female', 'male']),
   birthDate: z.string().trim().max(12).optional().default(''),
   city: z.string().trim().max(80).optional().default('القاهرة'),
@@ -392,13 +387,37 @@ export const expenseSchema = z.object({
 
 export const paymentSchema = z.object({
   invoiceId: z.string().trim().min(1, 'اختر الفاتورة').max(128),
-  method: z.enum(['cash', 'visa']),
+  method: z.enum(['cash', 'visa', 'wallet']),
   cardRef: z.string().trim().max(60).optional().default(''),
   amountPiasters: z.coerce.number().int().positive('مبلغ التحصيل يجب أن يكون أكبر من صفر').max(500000000),
   paidDate: ymdSchema,
   cashDrawerId: z.string().trim().max(128).optional().default(''),
   installmentId: z.string().trim().max(128).optional().default(''),
   notes: z.string().trim().max(400).optional().default(''),
+});
+
+export const walletDepositSchema = z.object({
+  method: z.enum(['cash', 'visa']),
+  cardRef: z.string().trim().max(60).optional().default(''),
+  amountPiasters: z.coerce.number().int().positive('مبلغ الإيداع يجب أن يكون أكبر من صفر').max(500000000),
+  entryDate: ymdSchema,
+  cashDrawerId: z.string().trim().max(128).optional().default(''),
+  notes: z.string().trim().max(400).optional().default(''),
+});
+
+export const walletRefundSchema = z.object({
+  method: z.enum(['cash', 'visa']),
+  cardRef: z.string().trim().max(60).optional().default(''),
+  amountPiasters: z.coerce.number().int().positive('مبلغ الاسترداد يجب أن يكون أكبر من صفر').max(500000000),
+  entryDate: ymdSchema,
+  cashDrawerId: z.string().trim().max(128).optional().default(''),
+  notes: z.string().trim().min(3, 'سبب الاسترداد مطلوب').max(400),
+});
+
+export const cardBatchIssueSchema = z.object({
+  branchId: z.string().trim().regex(idRegex, 'الفرع مطلوب').max(128),
+  count: z.coerce.number().int().min(1, 'العدد لا يقل عن 1').max(200, 'الحد الأقصى للدفعة الواحدة 200 كارت'),
+  notes: z.string().trim().max(300).optional().default(''),
 });
 
 export const refundSchema = z.object({

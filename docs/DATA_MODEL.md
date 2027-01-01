@@ -23,7 +23,7 @@
 | 3 | `shifts` | 2 | `staffId, date, startTime, endTime, roomId` | `users`, `branches` | إدارة وموظفو الفرع |
 | 4 | `attendance` | 2 | `staffId, checkInAt, checkOutAt, status` | `users`, `branches` | إدارة والموظف نفسه |
 | 5 | `leaves` | 2 | `staffId, fromDate, toDate, type, status, approvedBy` | `users`, `branches` | إدارة والموظف نفسه |
-| 6 | `patients` | 1 | `fileNo, fullName, phone (+20), secondaryPhone, nationalIdLast4, gender, birthDate, city, source, status (active/merged/archived), mergedIntoId, hasActiveContraindication, hasSignedPrivacyConsent` | الأب لـ `medicalProfiles`, `consents`, `appointments` | استقبال/طبيب/أخصائي/إدارة (بلا حذف نهائي) |
+| 6 | `patients` | 1 | `fileNo, fullName, phone (+20), secondaryPhone, gender, birthDate, city, source, status (active/merged/archived), mergedIntoId, walletBalancePiasters, hasActiveContraindication, hasSignedPrivacyConsent` | الأب لـ `medicalProfiles`, `consents`, `appointments` | استقبال/طبيب/أخصائي/إدارة (بلا حذف نهائي) |
 | 7 | `medicalProfiles` | 1 | `patientId, bloodType, chronicConditions[], surgeries[], allergies[], familyHistory, lifestyleNotes, heightCm, currentWeightKg, targetWeightKg, medications[], contraindications[]` | 1:1 مع `patients` | طبيب، أخصائي، مدير نظام فقط |
 | 8 | `visits` | 2 | `patientId, appointmentId, staffId, notes, diagnosis` | `patients`, `appointments` | طبيب، أخصائي، مدير نظام فقط |
 | 9 | `labResults` | 2 | `patientId, testName, value, unit, refRange, labDate, fileRef` | `patients` | طبيب، أخصائي، مدير نظام فقط |

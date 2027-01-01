@@ -99,10 +99,10 @@ export function WhatsAppActionModal({
       aria-modal="true"
       aria-labelledby="wa-modal-title"
     >
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-xl border border-[#DCE2D8] bg-white p-6 sm:rounded-xl">
-        <div className="flex items-start justify-between gap-3 border-b border-[#DCE2D8] pb-3.5">
+      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-xl border border-[#E2E7DC] bg-white p-6 sm:rounded-xl">
+        <div className="flex items-start justify-between gap-3 border-b border-[#E2E7DC] pb-3.5">
           <div>
-            <h2 id="wa-modal-title" className="text-base font-extrabold text-[#0B3F3A]">
+            <h2 id="wa-modal-title" className="text-base font-bold text-[#0B3F3A]">
               رسالة واتساب يدوية
             </h2>
             <p className="mt-1 text-xs text-[#4E615C] tabular-nums">
@@ -113,7 +113,7 @@ export function WhatsAppActionModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#4E615C] hover:text-[#0B3F3A] cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rosa-leaf-sm text-[#4E615C] hover:text-[#0B3F3A] cursor-pointer"
             aria-label="إغلاق"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -122,7 +122,7 @@ export function WhatsAppActionModal({
 
         {/* Message Type Tabs */}
         <div
-          className="mt-4 flex gap-1 rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] p-1"
+          className="mt-4 flex gap-1 rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] p-1"
           role="tablist"
           aria-label="نوع الرسالة"
         >
@@ -133,7 +133,7 @@ export function WhatsAppActionModal({
               role="tab"
               aria-selected={msgType === t}
               onClick={() => setMsgType(t)}
-              className={`min-h-[44px] flex-1 rounded-md px-2 text-xs font-bold whitespace-nowrap transition-colors duration-150 cursor-pointer ${
+              className={`min-h-[44px] flex-1 rosa-leaf-sm px-2 text-xs font-bold whitespace-nowrap transition-colors duration-150 cursor-pointer ${
                 msgType === t
                   ? 'bg-[#B8CD34] text-[#0B3F3A]'
                   : 'text-[#4E615C] hover:text-[#0B3F3A]'
@@ -145,7 +145,7 @@ export function WhatsAppActionModal({
         </div>
 
         {/* Privacy Notice */}
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] p-3 text-xs text-[#4E615C]">
+        <div className="mt-4 flex items-start gap-2 rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] p-3 text-xs text-[#4E615C]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3F3A]" aria-hidden="true" />
           <span>
             الرسالة إدارية فقط وتخلو تماماً من أي بيانات طبية أو قياسات أو أدوية، وتُفتح عبر رابط
@@ -155,7 +155,7 @@ export function WhatsAppActionModal({
 
         {/* Consent Gate */}
         {!hasConsent ? (
-          <div className="mt-4 space-y-3 rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] p-4">
+          <div className="mt-4 space-y-3 rosa-leaf-sm border border-[#DFB8B4] bg-[#FCF4F3] p-4">
             <p className="text-xs font-bold text-[#7D221A]">
               لم تُسجل موافقة المريض على استقبال رسائل واتساب بعد. لا يُسمح بفتح الرابط قبل تسجيل
               الموافقة.
@@ -164,7 +164,7 @@ export function WhatsAppActionModal({
               type="button"
               disabled={updatingConsent}
               onClick={handleToggleConsent}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-60 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center justify-center rosa-leaf-btn bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-60 cursor-pointer"
             >
               {updatingConsent ? 'جاري التسجيل...' : 'تسجيل موافقة المريض الآن'}
             </button>
@@ -183,7 +183,7 @@ export function WhatsAppActionModal({
                   إلغاء الموافقة
                 </button>
               </div>
-              <div className="whitespace-pre-line rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] p-4 text-sm leading-relaxed text-[#0B3F3A]">
+              <div className="whitespace-pre-line rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] p-4 text-sm leading-relaxed text-[#0B3F3A]">
                 {message}
               </div>
             </div>
@@ -194,11 +194,11 @@ export function WhatsAppActionModal({
               </p>
             )}
 
-            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#DCE2D8] pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E2E7DC] pt-4">
               <button
                 type="button"
                 onClick={handleCopy}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE2D8] bg-white px-4 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-sm border border-[#E2E7DC] bg-white px-4 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] cursor-pointer"
               >
                 {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
                 <span>{copied ? 'تم النسخ' : 'نسخ الرسالة'}</span>
@@ -210,7 +210,7 @@ export function WhatsAppActionModal({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={handleLogClick}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B3F3A] px-5 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-5 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B]"
                 >
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
                   <span>فتح واتساب</span>

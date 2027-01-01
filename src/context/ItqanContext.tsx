@@ -31,6 +31,7 @@ import type {
   AuditLogEntry,
   AuthSession,
   Branch,
+  CardBatch,
   CashClosing,
   CashDrawer,
   CenterSettings,
@@ -60,6 +61,7 @@ import type {
   PackageTemplate,
   Patient,
   PatientCard,
+  PatientLedgerEntry,
   PatientPackage,
   PaymentMethod,
   PaymentRecord,
@@ -159,6 +161,9 @@ interface AppDataState {
   leads: Lead[];
   waitlist: WaitlistEntry[];
   patientCards: PatientCard[];
+  cardBatches: CardBatch[];
+  membershipCardNextSeq: number;
+  patientLedger: PatientLedgerEntry[];
   packageTemplates: PackageTemplate[];
   patientPackages: PatientPackage[];
   sessions: SessionRecord[];
@@ -195,6 +200,7 @@ interface AppDataState {
   maintenance: DeviceMaintenance[];
   ratings: ServiceRating[];
   services: ServiceItem[];
+  messageLogs: WhatsAppMessageLog[];
   auditLog: AuditLogEntry[];
   settings: CenterSettings;
 }
@@ -206,7 +212,7 @@ export interface DuplicateGroup {
 }
 
 export interface QrLookupResult {
-  status: 'ok' | 'revoked' | 'not_found' | 'wrong_branch';
+  status: 'ok' | 'available' | 'revoked' | 'not_found' | 'wrong_branch';
   card?: PatientCard;
   patient?: Patient;
   todayAppointments?: Appointment[];
@@ -251,6 +257,9 @@ interface ItqanContextValue {
   leads: Lead[];
   waitlist: WaitlistEntry[];
   patientCards: PatientCard[];
+  cardBatches: CardBatch[];
+  membershipCardNextSeq: number;
+  patientLedger: PatientLedgerEntry[];
   packageTemplates: PackageTemplate[];
   patientPackages: PatientPackage[];
   sessions: SessionRecord[];
@@ -287,6 +296,7 @@ interface ItqanContextValue {
   maintenance: DeviceMaintenance[];
   ratings: ServiceRating[];
   services: ServiceItem[];
+  messageLogs: WhatsAppMessageLog[];
   auditLog: AuditLogEntry[];
   settings: CenterSettings;
   duplicateGroups: DuplicateGroup[];
@@ -323,7 +333,7 @@ interface ItqanContextValue {
     staffId: string,
     nextActive: boolean
   ) => Promise<{ ok: boolean; errorMessage?: string }>;
-  savePatient: (data: Omit<Patient, 'id' | 'centerId' | 'fileNo' | 'status' | 'hasActiveContraindication' | 'hasSignedPrivacyConsent' | 'createdAt' | 'updatedAt' | 'createdBy'>, id?: string) => Promise<Patient>;
+  savePatient: (data: Omit<Patient, 'id' | 'centerId' | 'fileNo' | 'status' | 'hasActiveContraindication' | 'hasSignedPrivacyConsent' | 'createdAt' | 'updatedAt' | 'createdBy'>, id?: string, linkCardTokenOrNumber?: string) => Promise<Patient>;
   mergePatients: (primaryId: string, duplicateId: string) => Promise<void>;
   updateMedicalHistory: (patientId: string, patch: Partial<Pick<MedicalProfile, 'bloodType' | 'chronicConditions' | 'surgeries' | 'allergies' | 'familyHistory' | 'lifestyleNotes' | 'chiefComplaint' | 'heightCm' | 'currentWeightKg' | 'targetWeightKg'>>) => Promise<void>;
   addMedication: (patientId: string, med: Omit<Medication, 'id' | 'isActive' | 'createdAt'>) => Promise<void>;
@@ -342,9 +352,16 @@ interface ItqanContextValue {
   addWaitlistEntry: (data: Omit<WaitlistEntry, 'id' | 'centerId' | 'patientName' | 'phone' | 'serviceName' | 'status' | 'createdAt' | 'updatedAt' | 'createdBy'>) => Promise<void>;
   updateWaitlistStatus: (id: string, status: WaitlistStatus, bookedAppointmentId?: string) => Promise<void>;
   issuePatientCard: (patientId: string) => Promise<PatientCard | null>;
+  issueCardBatch: (payload: { branchId: string; count: number; notes?: string }) => Promise<{ batch: CardBatch; cards: PatientCard[] }>;
+  linkAvailableCardToPatient: (cardTokenOrNumber: string, patientId: string) => Promise<PatientCard>;
+  replacePatientCard: (oldCardId: string, newCardTokenOrNumber: string, reason: string) => Promise<PatientCard>;
   revokePatientCard: (cardId: string, reason: string) => Promise<void>;
   lookupCardByQrToken: (rawToken: string) => QrLookupResult;
   getPatientCards: (patientId: string) => PatientCard[];
+  // Patient Wallet & Account Statement
+  depositPatientWallet: (payload: { patientId: string; method: 'cash' | 'visa'; cardRef?: string; amountPiasters: number; entryDate: string; cashDrawerId?: string; notes?: string }) => Promise<PatientLedgerEntry>;
+  refundPatientWallet: (payload: { patientId: string; method: 'cash' | 'visa'; cardRef?: string; amountPiasters: number; entryDate: string; cashDrawerId?: string; notes?: string }) => Promise<PatientLedgerEntry>;
+  getPatientLedger: (patientId: string) => PatientLedgerEntry[];
   // Phase 2B: Packages, Sessions, Visits, Labs, Measurements, Diet, Physio, Exercise, Mounjaro
   savePackageTemplate: (data: Omit<PackageTemplate, 'id' | 'centerId' | 'createdAt' | 'updatedAt' | 'createdBy'>, id?: string) => Promise<void>;
   assignPackageToPatient: (payload: { patientId: string; templateId: string; startDate: string; notes: string }) => Promise<PatientPackage>;
@@ -417,6 +434,8 @@ interface ItqanContextValue {
     branchId: string;
     phone: string;
     messageType: WhatsAppMessageLog['messageType'];
+    appointmentId?: string;
+    targetDate?: string;
   }) => Promise<void>;
   saveSettings: (patch: Partial<CenterSettings>) => Promise<void>;
   resetSandbox: () => void;
@@ -438,6 +457,9 @@ function createEmptyProdState(centerId: string, uid: string): AppDataState {
     leads: [],
     waitlist: [],
     patientCards: [],
+    cardBatches: [],
+    membershipCardNextSeq: 1,
+    patientLedger: [],
     packageTemplates: [],
     patientPackages: [],
     sessions: [],
@@ -474,10 +496,11 @@ function createEmptyProdState(centerId: string, uid: string): AppDataState {
     maintenance: [],
     ratings: [],
     services: INITIAL_SERVICES,
+    messageLogs: [],
     auditLog: [],
     settings: {
       centerId,
-      centerName: 'مراكز إتقان للتخسيس والعلاج الطبيعي',
+      centerName: 'عيادات روزا',
       taxId: '',
       licenseNo: '',
       currency: 'EGP',
@@ -507,6 +530,12 @@ function loadSandboxState(): AppDataState {
           leads: Array.isArray(parsed.leads) ? parsed.leads : seed.leads,
           waitlist: Array.isArray(parsed.waitlist) ? parsed.waitlist : seed.waitlist,
           patientCards: Array.isArray(parsed.patientCards) ? parsed.patientCards : seed.patientCards,
+          cardBatches: Array.isArray(parsed.cardBatches) ? parsed.cardBatches : seed.cardBatches,
+          membershipCardNextSeq:
+            typeof parsed.membershipCardNextSeq === 'number' && parsed.membershipCardNextSeq >= 1
+              ? parsed.membershipCardNextSeq
+              : seed.membershipCardNextSeq,
+          patientLedger: Array.isArray(parsed.patientLedger) ? parsed.patientLedger : seed.patientLedger,
           packageTemplates: (() => {
             if (!Array.isArray(parsed.packageTemplates)) return seed.packageTemplates;
             const hasOffers = parsed.packageTemplates.some((t) => t.isOffer);
@@ -560,13 +589,14 @@ function loadSandboxState(): AppDataState {
           devices: Array.isArray(parsed.devices) ? parsed.devices : seed.devices,
           maintenance: Array.isArray(parsed.maintenance) ? parsed.maintenance : seed.maintenance,
           ratings: Array.isArray(parsed.ratings) ? parsed.ratings : seed.ratings,
+          messageLogs: Array.isArray(parsed.messageLogs) ? parsed.messageLogs : [],
         };
       }
     }
   } catch {
     // ignore corrupt local state
   }
-  return seed;
+  return { ...seed, messageLogs: [] };
 }
 
 function makeId(prefix: string): string {
@@ -776,12 +806,35 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         const cardPath = `centers/${centerId}/patientCards`;
         try {
           const pq = isSysAdmin
-            ? query(collection(db, cardPath), limit(250))
-            : query(collection(db, cardPath), where('branchId', '==', resolvedBranchId), limit(250));
+            ? query(collection(db, cardPath), limit(500))
+            : query(collection(db, cardPath), where('branchId', '==', resolvedBranchId), limit(500));
           const cSnap = await getDocs(pq);
           next.patientCards = cSnap.docs.map((d) => normalizeDoc<PatientCard>(d.id, d.data()));
         } catch {
           // Leave empty if missing
+        }
+
+        const batchPath = `centers/${centerId}/cardBatches`;
+        try {
+          const bq = isSysAdmin
+            ? query(collection(db, batchPath), limit(150))
+            : query(collection(db, batchPath), where('branchId', '==', resolvedBranchId), limit(150));
+          const bSnap = await getDocs(bq);
+          next.cardBatches = bSnap.docs
+            .map((d) => normalizeDoc<CardBatch>(d.id, d.data()))
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        } catch {
+          next.cardBatches = [];
+        }
+
+        try {
+          const cntSnap = await getDoc(doc(db, `centers/${centerId}/counters`, 'membershipCards'));
+          if (cntSnap.exists()) {
+            const val = Number(cntSnap.data().nextSeq);
+            if (Number.isInteger(val) && val >= 1) next.membershipCardNextSeq = val;
+          }
+        } catch {
+          // Leave default seq = 1
         }
 
         // 7c. Packages & Sessions (Phase 2B — non-inventory staff)
@@ -839,6 +892,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         next.payments = await loadFinBranchCol<PaymentRecord>('payments', 300);
         next.installments = await loadFinBranchCol<InstallmentRecord>('installments', 300);
         next.cashDrawers = await loadFinBranchCol<CashDrawer>('cashDrawers', 150);
+        next.patientLedger = await loadFinBranchCol<PatientLedgerEntry>('patientLedger', 400);
       }
       if (roleMeta.canAccessFinance || role === 'doctor') {
         try {
@@ -859,6 +913,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       next.attendance = await loadFinBranchCol<AttendanceRecord>('attendance', 250);
       next.leaves = await loadFinBranchCol<LeaveRequest>('leaves', 150);
       next.ratings = await loadFinBranchCol<ServiceRating>('ratings', 300);
+      next.messageLogs = await loadFinBranchCol<WhatsAppMessageLog>('messageLog', 350);
 
       // Services catalog (shared across center; fall back to the 8 seeded services if empty)
       try {
@@ -948,7 +1003,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       const snap = await getDoc(centerRef);
       if (!snap.exists()) {
         await setDoc(centerRef, {
-          name: 'مراكز إتقان للتخسيس والعلاج الطبيعي',
+          name: 'عيادات روزا',
           environment: 'production',
           currency: 'EGP',
           timezone: 'Africa/Cairo',
@@ -1965,9 +2020,6 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         } else if (normA && normA === normB) {
           matches.push(b);
           reason = 'تطابق الاسم الكامل';
-        } else if (a.nationalIdLast4 && a.nationalIdLast4 === b.nationalIdLast4 && a.birthDate && a.birthDate === b.birthDate) {
-          matches.push(b);
-          reason = 'تطابق آخر 4 أرقام وتاريخ الميلاد';
         }
       }
 
@@ -1993,19 +2045,24 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         | 'updatedAt'
         | 'createdBy'
       >,
-      id?: string
+      id?: string,
+      linkCardTokenOrNumber?: string
     ): Promise<Patient> => {
       const now = new Date().toISOString();
       const phone = normalizeEgyptPhone(data.phone);
       const centerId = session?.centerId || SANDBOX_CENTER_ID;
       const actorUid = session?.uid || 'system';
+      const actorName = session?.fullName || 'النظام';
 
       if (id) {
         if (session?.environment === 'production' && auth.currentUser) {
           const path = `centers/${centerId}/patients`;
           try {
+            const safePatch = sanitizeForFirestore({ ...data, phone } as unknown as Record<string, unknown>);
+            delete safePatch.walletBalancePiasters;
+            delete safePatch.lastLedgerEntryId;
             await updateDoc(doc(db, path, id), {
-              ...sanitizeForFirestore({ ...data, phone } as unknown as Record<string, unknown>),
+              ...safePatch,
               updatedAt: serverTimestamp(),
             });
           } catch (error) {
@@ -2018,7 +2075,14 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
           ...prev,
           patients: prev.patients.map((p) => {
             if (p.id !== id) return p;
-            updated = { ...p, ...data, phone, updatedAt: now };
+            updated = {
+              ...p,
+              ...data,
+              phone,
+              walletBalancePiasters: p.walletBalancePiasters ?? 0,
+              lastLedgerEntryId: p.lastLedgerEntryId,
+              updatedAt: now,
+            };
             return updated;
           }),
         }));
@@ -2027,14 +2091,40 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         return updated;
       }
 
+      const rawCardInput = (linkCardTokenOrNumber || '').trim();
+      const localCard = rawCardInput
+        ? state.patientCards.find(
+            (c) =>
+              c.token === rawCardInput ||
+              (c.cardNumber && c.cardNumber.toUpperCase() === rawCardInput.toUpperCase())
+          )
+        : undefined;
+
+      if (rawCardInput) {
+        if (!localCard) {
+          throw new Error('كارت العضوية غير موجود. تحقق من الرقم أو رمز QR.');
+        }
+        if (localCard.status !== 'available' || localCard.patientId !== '') {
+          throw new Error(
+            localCard.status === 'cancelled' || localCard.status === 'revoked'
+              ? 'هذا الكارت ملغى ولا يمكن ربطه.'
+              : 'هذا الكارت مربوط بمريض آخر بالفعل.'
+          );
+        }
+        if (localCard.branchId !== data.branchId) {
+          throw new Error('هذا الكارت مخصص لفرع آخر.');
+        }
+      }
+
       const nextNo = 1001 + state.patients.length;
       const newPatient: Patient = {
         ...data,
         id: makeId('pt'),
         centerId,
-        fileNo: `ITQ-${nextNo}`,
+        fileNo: `RS-${nextNo}`,
         phone,
         status: 'active',
+        walletBalancePiasters: 0,
         hasActiveContraindication: false,
         hasSignedPrivacyConsent: false,
         createdAt: now,
@@ -2043,26 +2133,99 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       };
 
       if (session?.environment === 'production' && auth.currentUser) {
-        const path = `centers/${centerId}/patients`;
-        try {
-          await setDoc(doc(db, path, newPatient.id), {
-            ...sanitizeForFirestore(newPatient as unknown as Record<string, unknown>),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            createdBy: auth.currentUser.uid,
-          });
-        } catch (error) {
-          showToast('تعذر حفظ المريض في Firestore', 'error');
-          handleFirestoreError(error, OperationType.CREATE, `${path}/${newPatient.id}`);
+        const ptRef = doc(db, `centers/${centerId}/patients`, newPatient.id);
+        const safeNewPatient = sanitizeForFirestore(newPatient as unknown as Record<string, unknown>);
+        delete safeNewPatient.lastLedgerEntryId;
+
+        if (localCard) {
+          const cardRef = doc(db, `centers/${centerId}/patientCards`, localCard.id);
+          try {
+            await runTransaction(db, async (tx) => {
+              const cardSnap = await tx.get(cardRef);
+              if (!cardSnap.exists()) {
+                throw new Error('كارت العضوية غير موجود في قاعدة البيانات.');
+              }
+              const liveCard = cardSnap.data();
+              if (liveCard.status !== 'available' || (liveCard.patientId || '') !== '') {
+                throw new Error('لا يمكن ربط هذا الكارت لأنه لم يعد متاحاً.');
+              }
+              if (liveCard.branchId !== newPatient.branchId) {
+                throw new Error('الكارت تابع لفرع مختلف عن فرع المريض.');
+              }
+              tx.set(ptRef, {
+                ...safeNewPatient,
+                walletBalancePiasters: 0,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                createdBy: auth.currentUser!.uid,
+              });
+              tx.update(cardRef, {
+                status: 'linked',
+                patientId: newPatient.id,
+                patientName: newPatient.fullName,
+                fileNo: newPatient.fileNo,
+                linkedAt: now,
+                linkedBy: actorName,
+                updatedAt: serverTimestamp(),
+              });
+            });
+          } catch (error) {
+            showToast(error instanceof Error ? error.message : 'تعذر تسجيل المريض وربط الكارت.', 'error');
+            throw error;
+          }
+        } else {
+          try {
+            await setDoc(ptRef, {
+              ...safeNewPatient,
+              walletBalancePiasters: 0,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: auth.currentUser.uid,
+            });
+          } catch (error) {
+            showToast('تعذر حفظ المريض في Firestore', 'error');
+            handleFirestoreError(error, OperationType.CREATE, `centers/${centerId}/patients/${newPatient.id}`);
+          }
         }
       }
 
-      setState((prev) => ({ ...prev, patients: [newPatient, ...prev.patients] }));
-      await appendAudit('patient.create', 'patients', newPatient.id, `تسجيل مريض جديد: ${newPatient.fullName} (${newPatient.fileNo})`, newPatient.branchId);
-      showToast(`تم تسجيل المريض برقم ملف ${newPatient.fileNo}`);
+      setState((prev) => ({
+        ...prev,
+        patients: [newPatient, ...prev.patients],
+        patientCards: localCard
+          ? prev.patientCards.map((c) =>
+              c.id === localCard.id
+                ? {
+                    ...c,
+                    status: 'linked' as const,
+                    patientId: newPatient.id,
+                    patientName: newPatient.fullName,
+                    fileNo: newPatient.fileNo,
+                    linkedAt: now,
+                    linkedBy: actorName,
+                    updatedAt: now,
+                  }
+                : c
+            )
+          : prev.patientCards,
+      }));
+      await appendAudit(
+        'patient.create',
+        'patients',
+        newPatient.id,
+        localCard
+          ? `تسجيل مريض جديد: ${newPatient.fullName} (${newPatient.fileNo}) وربط كارت ${localCard.cardNumber || localCard.id}`
+          : `تسجيل مريض جديد: ${newPatient.fullName} (${newPatient.fileNo})`,
+        newPatient.branchId
+      );
+      showToast(
+        localCard
+          ? `تم تسجيل المريض (${newPatient.fileNo}) وربط الكارت ${localCard.cardNumber || ''}`
+          : `تم تسجيل المريض برقم ملف ${newPatient.fileNo}`
+      );
       return newPatient;
     },
-    [session, state.patients.length, appendAudit, showToast]
+    [session, state.patients.length, state.patientCards, appendAudit, showToast]
   );
 
   const mergePatients = useCallback(
@@ -2964,7 +3127,6 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
           fullName: lead.fullName,
           phone: lead.phone,
           secondaryPhone: '',
-          nationalIdLast4: '',
           gender: lead.gender,
           birthDate: '',
           city: 'القاهرة',
@@ -3176,19 +3338,376 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     [session, state.patients, state.patientCards, appendAudit, showToast]
   );
 
+  const issueCardBatch = useCallback(
+    async (payload: { branchId: string; count: number; notes?: string }): Promise<{ batch: CardBatch; cards: PatientCard[] }> => {
+      if (!session || (session.role !== 'system_admin' && session.role !== 'branch_manager')) {
+        throw new Error('إصدار دفعات الكروت متاح للإدارة فقط.');
+      }
+      const count = Math.floor(Number(payload.count));
+      if (!Number.isInteger(count) || count < 1 || count > 200) {
+        throw new Error('عدد الكروت يجب أن يكون بين 1 و200 في الدفعة الواحدة.');
+      }
+      if (!payload.branchId) {
+        throw new Error('يرجى اختيار الفرع أولاً.');
+      }
+
+      const formatCardNo = (seq: number) => `ROSA-${String(seq).padStart(4, '0')}`;
+      const now = new Date().toISOString();
+      const batchId = makeId('batch');
+
+      let startSeq = Math.max(1, state.membershipCardNextSeq || 1);
+      // Pre-generate unique tokens and hashes off-transaction for speed
+      const draftTokens: { token: string; tokenHash: string }[] = [];
+      for (let i = 0; i < count; i++) {
+        const token = generateOpaqueCardToken();
+        const tokenHash = await sha256Hex(token);
+        draftTokens.push({ token, tokenHash });
+      }
+
+      let createdBatch!: CardBatch;
+      let createdCards: PatientCard[] = [];
+
+      if (session.environment === 'production' && auth.currentUser) {
+        const counterRef = doc(db, `centers/${session.centerId}/counters`, 'membershipCards');
+        const batchRef = doc(db, `centers/${session.centerId}/cardBatches`, batchId);
+        try {
+          await runTransaction(db, async (tx) => {
+            const cntSnap = await tx.get(counterRef);
+            const liveNext = cntSnap.exists() ? Number(cntSnap.data().nextSeq || 1) : 1;
+            const txStart = Math.max(1, liveNext);
+            const txEnd = txStart + count - 1;
+            const txNewNext = txEnd + 1;
+
+            if (cntSnap.exists()) {
+              tx.update(counterRef, {
+                nextSeq: txNewNext,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              tx.set(counterRef, {
+                centerId: session.centerId,
+                nextSeq: txNewNext,
+                updatedAt: serverTimestamp(),
+                createdBy: auth.currentUser!.uid,
+              });
+            }
+
+            createdBatch = {
+              id: batchId,
+              centerId: session.centerId,
+              branchId: payload.branchId,
+              startSeq: txStart,
+              endSeq: txEnd,
+              count,
+              startCardNumber: formatCardNo(txStart),
+              endCardNumber: formatCardNo(txEnd),
+              notes: (payload.notes || '').trim(),
+              createdByName: session.fullName,
+              createdAt: now,
+              updatedAt: now,
+              createdBy: auth.currentUser!.uid,
+            };
+
+            tx.set(batchRef, {
+              ...sanitizeForFirestore(createdBatch as unknown as Record<string, unknown>),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: auth.currentUser!.uid,
+            });
+
+            createdCards = [];
+            for (let i = 0; i < count; i++) {
+              const cardNo = formatCardNo(txStart + i);
+              const cardId = `card_${cardNo}`;
+              const card: PatientCard = {
+                id: cardId,
+                centerId: session.centerId,
+                branchId: payload.branchId,
+                cardNumber: cardNo,
+                batchId,
+                patientId: '',
+                patientName: '',
+                fileNo: '',
+                token: draftTokens[i].token,
+                tokenHash: draftTokens[i].tokenHash,
+                status: 'available',
+                issuedAt: now,
+                createdAt: now,
+                updatedAt: now,
+                createdBy: auth.currentUser!.uid,
+              };
+              createdCards.push(card);
+              tx.set(doc(db, `centers/${session.centerId}/patientCards`, cardId), {
+                ...sanitizeForFirestore(card as unknown as Record<string, unknown>),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                createdBy: auth.currentUser!.uid,
+              });
+            }
+            startSeq = txNewNext;
+          });
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'تعذر إصدار دفعة الكروت.', 'error');
+          throw error;
+        }
+      } else {
+        // Sandbox deterministic sequence
+        const maxExisting = state.patientCards.reduce((mx, c) => {
+          const m = c.cardNumber?.match(/^ROSA-(\d+)$/);
+          return m ? Math.max(mx, parseInt(m[1], 10)) : mx;
+        }, 0);
+        const txStart = Math.max(startSeq, maxExisting + 1);
+        const txEnd = txStart + count - 1;
+        createdBatch = {
+          id: batchId,
+          centerId: session.centerId,
+          branchId: payload.branchId,
+          startSeq: txStart,
+          endSeq: txEnd,
+          count,
+          startCardNumber: formatCardNo(txStart),
+          endCardNumber: formatCardNo(txEnd),
+          notes: (payload.notes || '').trim(),
+          createdByName: session.fullName,
+          createdAt: now,
+          updatedAt: now,
+          createdBy: session.uid,
+        };
+        createdCards = draftTokens.map((pair, i) => {
+          const cardNo = formatCardNo(txStart + i);
+          return {
+            id: `card_${cardNo}`,
+            centerId: session.centerId,
+            branchId: payload.branchId,
+            cardNumber: cardNo,
+            batchId,
+            patientId: '',
+            patientName: '',
+            fileNo: '',
+            token: pair.token,
+            tokenHash: pair.tokenHash,
+            status: 'available',
+            issuedAt: now,
+            createdAt: now,
+            updatedAt: now,
+            createdBy: session.uid,
+          };
+        });
+        startSeq = txEnd + 1;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        membershipCardNextSeq: startSeq,
+        cardBatches: [createdBatch, ...prev.cardBatches],
+        patientCards: [...createdCards, ...prev.patientCards],
+      }));
+      await appendAudit(
+        'card.batch_issue',
+        'cardBatches',
+        createdBatch.id,
+        `إصدار دفعة ${createdBatch.count} كارت عضوية (${createdBatch.startCardNumber} إلى ${createdBatch.endCardNumber})`,
+        payload.branchId
+      );
+      showToast(`تم إصدار ${createdBatch.count} كارت (${createdBatch.startCardNumber} – ${createdBatch.endCardNumber})`);
+      return { batch: createdBatch, cards: createdCards };
+    },
+    [session, state.membershipCardNextSeq, state.patientCards, appendAudit, showToast]
+  );
+
+  const linkAvailableCardToPatient = useCallback(
+    async (cardTokenOrNumber: string, patientId: string): Promise<PatientCard> => {
+      if (!session) throw new Error('يرجى تسجيل الدخول أولاً.');
+      const cleaned = cardTokenOrNumber.trim();
+      const patient = state.patients.find((p) => p.id === patientId);
+      if (!patient) throw new Error('ملف المريض غير موجود.');
+      const card = state.patientCards.find(
+        (c) =>
+          c.token === cleaned ||
+          (c.cardNumber && c.cardNumber.toUpperCase() === cleaned.toUpperCase())
+      );
+      if (!card) throw new Error('كارت العضوية غير موجود. تحقق من الرقم أو رمز QR.');
+      if (card.status !== 'available' || card.patientId !== '') {
+        throw new Error(
+          card.status === 'cancelled' || card.status === 'revoked'
+            ? 'هذا الكارت ملغى ولا يمكن ربطه.'
+            : 'هذا الكارت مربوط بمريض آخر بالفعل.'
+        );
+      }
+      if (card.branchId !== patient.branchId) {
+        throw new Error('الكارت تابع لفرع مختلف عن فرع المريض.');
+      }
+
+      const now = new Date().toISOString();
+      if (session.environment === 'production' && auth.currentUser) {
+        const cardRef = doc(db, `centers/${session.centerId}/patientCards`, card.id);
+        try {
+          await runTransaction(db, async (tx) => {
+            const snap = await tx.get(cardRef);
+            if (!snap.exists()) throw new Error('الكارت غير موجود.');
+            const live = snap.data();
+            if (live.status !== 'available' || (live.patientId || '') !== '') {
+              throw new Error('لا يمكن ربط هذا الكارت لأنه لم يعد متاحاً.');
+            }
+            tx.update(cardRef, {
+              status: 'linked',
+              patientId: patient.id,
+              patientName: patient.fullName,
+              fileNo: patient.fileNo,
+              linkedAt: now,
+              linkedBy: session.fullName,
+              updatedAt: serverTimestamp(),
+            });
+          });
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'تعذر ربط الكارت.', 'error');
+          throw error;
+        }
+      }
+
+      const updated: PatientCard = {
+        ...card,
+        status: 'linked',
+        patientId: patient.id,
+        patientName: patient.fullName,
+        fileNo: patient.fileNo,
+        linkedAt: now,
+        linkedBy: session.fullName,
+        updatedAt: now,
+      };
+      setState((prev) => ({
+        ...prev,
+        patientCards: prev.patientCards.map((c) => (c.id === card.id ? updated : c)),
+      }));
+      await appendAudit(
+        'card.link',
+        'patientCards',
+        card.id,
+        `ربط الكارت ${card.cardNumber || card.id} بالمريض ${patient.fullName} (${patient.fileNo})`,
+        patient.branchId
+      );
+      showToast(`تم ربط الكارت ${card.cardNumber || ''} بالمريض ${patient.fullName}`);
+      return updated;
+    },
+    [session, state.patients, state.patientCards, appendAudit, showToast]
+  );
+
+  const replacePatientCard = useCallback(
+    async (oldCardId: string, newCardTokenOrNumber: string, reason: string): Promise<PatientCard> => {
+      if (!session) throw new Error('يرجى تسجيل الدخول أولاً.');
+      const oldCard = state.patientCards.find((c) => c.id === oldCardId);
+      if (!oldCard) throw new Error('الكارت القديم غير موجود.');
+      const patient = state.patients.find((p) => p.id === oldCard.patientId);
+      if (!patient) throw new Error('ملف المريض غير موجود.');
+
+      const cleaned = newCardTokenOrNumber.trim();
+      const newCard = state.patientCards.find(
+        (c) =>
+          c.token === cleaned ||
+          (c.cardNumber && c.cardNumber.toUpperCase() === cleaned.toUpperCase())
+      );
+      if (!newCard) throw new Error('الكارت البديل غير موجود.');
+      if (newCard.id === oldCard.id) throw new Error('اختر كارتاً بديلاً مختلفاً.');
+      if (newCard.status !== 'available' || newCard.patientId !== '') {
+        throw new Error('الكارت البديل غير متاح للربط.');
+      }
+      if (newCard.branchId !== patient.branchId) {
+        throw new Error('الكارت البديل تابع لفرع آخر.');
+      }
+
+      const now = new Date().toISOString();
+      const safeReason = reason.trim() || 'فقدان الكارت وإصدار بديل';
+
+      if (session.environment === 'production' && auth.currentUser) {
+        const oldRef = doc(db, `centers/${session.centerId}/patientCards`, oldCard.id);
+        const newRef = doc(db, `centers/${session.centerId}/patientCards`, newCard.id);
+        try {
+          await runTransaction(db, async (tx) => {
+            const [oldSnap, newSnap] = await Promise.all([tx.get(oldRef), tx.get(newRef)]);
+            if (!newSnap.exists()) throw new Error('الكارت البديل غير موجود.');
+            const liveNew = newSnap.data();
+            if (liveNew.status !== 'available' || (liveNew.patientId || '') !== '') {
+              throw new Error('الكارت البديل لم يعد متاحاً.');
+            }
+            if (oldSnap.exists() && (oldSnap.data().status === 'linked' || oldSnap.data().status === 'active')) {
+              tx.update(oldRef, {
+                status: 'cancelled',
+                revokedAt: now,
+                revokedBy: session.fullName,
+                revokeReason: safeReason,
+                updatedAt: serverTimestamp(),
+              });
+            }
+            tx.update(newRef, {
+              status: 'linked',
+              patientId: patient.id,
+              patientName: patient.fullName,
+              fileNo: patient.fileNo,
+              linkedAt: now,
+              linkedBy: session.fullName,
+              updatedAt: serverTimestamp(),
+            });
+          });
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'تعذر استبدال الكارت.', 'error');
+          throw error;
+        }
+      }
+
+      const updatedNew: PatientCard = {
+        ...newCard,
+        status: 'linked',
+        patientId: patient.id,
+        patientName: patient.fullName,
+        fileNo: patient.fileNo,
+        linkedAt: now,
+        linkedBy: session.fullName,
+        updatedAt: now,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        patientCards: prev.patientCards.map((c) => {
+          if (c.id === oldCard.id) {
+            return {
+              ...c,
+              status: 'cancelled' as const,
+              revokedAt: now,
+              revokedBy: session.fullName,
+              revokeReason: safeReason,
+              updatedAt: now,
+            };
+          }
+          if (c.id === newCard.id) return updatedNew;
+          return c;
+        }),
+      }));
+      await appendAudit(
+        'card.replace',
+        'patientCards',
+        newCard.id,
+        `إلغاء الكارت ${oldCard.cardNumber || oldCard.id} وربط البديل ${newCard.cardNumber || newCard.id} للمريض ${patient.fullName}`,
+        patient.branchId
+      );
+      showToast(`تم إلغاء الكارت السابق وربط البديل ${newCard.cardNumber || ''}`);
+      return updatedNew;
+    },
+    [session, state.patientCards, state.patients, appendAudit, showToast]
+  );
+
   const revokePatientCard = useCallback(
     async (cardId: string, reason: string) => {
       if (!session) return;
       const card = state.patientCards.find((c) => c.id === cardId);
-      if (!card || card.status === 'revoked') return;
+      if (!card || card.status === 'revoked' || card.status === 'cancelled') return;
       const now = new Date().toISOString();
-      const safeReason = reason.trim() || 'إلغاء بطلب الاستقبال أو المريض';
+      const safeReason = reason.trim() || 'إلغاء بطلب الاستقبال أو الإدارة';
 
       if (session.environment === 'production' && auth.currentUser) {
         const path = `centers/${session.centerId}/patientCards`;
         try {
           await updateDoc(doc(db, path, cardId), {
-            status: 'revoked',
+            status: 'cancelled',
             revokedAt: now,
             revokedBy: session.fullName,
             revokeReason: safeReason,
@@ -3206,7 +3725,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
           c.id === cardId
             ? {
                 ...c,
-                status: 'revoked',
+                status: 'cancelled',
                 revokedAt: now,
                 revokedBy: session.fullName,
                 revokeReason: safeReason,
@@ -3215,7 +3734,13 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
             : c
         ),
       }));
-      await appendAudit('card.revoke', 'patientCards', cardId, `إلغاء كارت QR للمريض ${card.patientName}: ${safeReason}`, card.branchId);
+      await appendAudit(
+        'card.revoke',
+        'patientCards',
+        cardId,
+        `إلغاء الكارت ${card.cardNumber || cardId}${card.patientName ? ` للمريض ${card.patientName}` : ''}: ${safeReason}`,
+        card.branchId
+      );
       showToast('تم إلغاء الكارت نهائياً');
     },
     [session, state.patientCards, appendAudit, showToast]
@@ -3224,11 +3749,15 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
   const lookupCardByQrToken = useCallback(
     (rawToken: string): QrLookupResult => {
       const cleaned = rawToken.trim();
-      const card = state.patientCards.find((c) => c.token === cleaned);
+      const card = state.patientCards.find(
+        (c) =>
+          c.token === cleaned ||
+          (c.cardNumber && c.cardNumber.toUpperCase() === cleaned.toUpperCase())
+      );
       if (!card) {
         return {
           status: 'not_found',
-          message: 'رمز QR غير مسجل في هذا المركز أو تم إدخال رمز خاطئ.',
+          message: 'رمز QR أو رقم الكارت غير مسجل في هذا المركز.',
         };
       }
       if (
@@ -3244,15 +3773,23 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
           message: 'هذا الكارت تابع لفرع آخر خارج صلاحية حسابك.',
         };
       }
-      const patient = state.patients.find((p) => p.id === card.patientId);
-      if (card.status === 'revoked') {
+      if (card.status === 'cancelled' || card.status === 'revoked') {
+        const patient = card.patientId ? state.patients.find((p) => p.id === card.patientId) : undefined;
         return {
           status: 'revoked',
           card,
           patient,
-          message: `هذا الكارت ملغى${card.revokeReason ? ` (${card.revokeReason})` : ''}. اطلب إصدار كارت جديد.`,
+          message: `هذا الكارت ملغى${card.revokeReason ? ` (${card.revokeReason})` : ''}.`,
         };
       }
+      if (card.status === 'available' || !card.patientId) {
+        return {
+          status: 'available',
+          card,
+          message: `الكارت ${card.cardNumber || ''} متاح وغير مربوط بمريض بعد — يمكنك ربطه عند تسجيل مريض جديد.`,
+        };
+      }
+      const patient = state.patients.find((p) => p.id === card.patientId);
       const today = todayYmd();
       const todayAppointments = state.appointments
         .filter(
@@ -3271,8 +3808,8 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         todayAppointments,
         message:
           todayAppointments.length > 0
-            ? `تم التحقق من الكارت النشط — يوجد ${todayAppointments.length} موعد اليوم.`
-            : 'الكارت نشط وصالح، لكن لا يوجد موعد مجدول لهذا المريض اليوم في هذا الفرع.',
+            ? `تم التحقق من الكارت المربوط — يوجد ${todayAppointments.length} موعد اليوم.`
+            : 'الكارت مربوط وصالح، لكن لا يوجد موعد مجدول لهذا المريض اليوم في هذا الفرع.',
       };
     },
     [session, state.patientCards, state.patients, state.appointments, state.settings.enforceBranchIsolation, activeBranchId]
@@ -3281,6 +3818,350 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
   const getPatientCards = useCallback(
     (patientId: string) => state.patientCards.filter((c) => c.patientId === patientId),
     [state.patientCards]
+  );
+
+  // ---------- Patient Balance Wallet & Statement ----------
+  const depositPatientWallet = useCallback(
+    async (payload: {
+      patientId: string;
+      method: 'cash' | 'visa';
+      cardRef?: string;
+      amountPiasters: number;
+      entryDate: string;
+      cashDrawerId?: string;
+      notes?: string;
+    }): Promise<PatientLedgerEntry> => {
+      if (!session || !getRoleMeta(session.role).canAccessFinance) {
+        throw new Error('ليس لديك صلاحية تسجيل إيداعات المرضى.');
+      }
+      const patient = state.patients.find((p) => p.id === payload.patientId);
+      if (!patient) throw new Error('ملف المريض غير موجود.');
+      if (!Number.isInteger(payload.amountPiasters) || payload.amountPiasters <= 0) {
+        throw new Error('أدخل مبلغ إيداع صحيح أكبر من صفر.');
+      }
+
+      const drawer = payload.cashDrawerId
+        ? state.cashDrawers.find((d) => d.id === payload.cashDrawerId && d.status === 'open')
+        : state.cashDrawers.find((d) => d.branchId === patient.branchId && d.status === 'open');
+      if (payload.method === 'cash' && !drawer) {
+        throw new Error('يرجى فتح خزنة للوردية أولاً قبل إيداع الكاش.');
+      }
+
+      const now = new Date().toISOString();
+      const entryId = makeId('wlt');
+      const year = (payload.entryDate || todayYmd()).slice(0, 4);
+      const receiptSeq = String(state.patientLedger.length + 1).padStart(4, '0');
+      const receiptNo = `WLT-${year}-${receiptSeq}`;
+
+      let balanceBefore = Math.max(0, Math.round(patient.walletBalancePiasters ?? 0));
+      let balanceAfter = balanceBefore + payload.amountPiasters;
+
+      const entry: PatientLedgerEntry = {
+        id: entryId,
+        centerId: session.centerId,
+        branchId: patient.branchId,
+        patientId: patient.id,
+        patientName: patient.fullName,
+        patientFileNo: patient.fileNo,
+        receiptNo,
+        type: 'deposit',
+        method: payload.method,
+        cardRef: payload.method === 'visa' ? (payload.cardRef || '').trim() : '',
+        amountPiasters: payload.amountPiasters,
+        signedDeltaPiasters: payload.amountPiasters,
+        balanceBeforePiasters: balanceBefore,
+        balanceAfterPiasters: balanceAfter,
+        cashDrawerId: drawer?.id || '',
+        entryDate: payload.entryDate,
+        notes: (payload.notes || '').trim(),
+        recordedByName: session.fullName,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: session.uid,
+      };
+
+      const nextDrawerCashPay = drawer
+        ? drawer.cashPaymentsPiasters + (payload.method === 'cash' ? payload.amountPiasters : 0)
+        : 0;
+      const nextDrawerVisa = drawer
+        ? drawer.visaTotalPiasters + (payload.method === 'visa' ? payload.amountPiasters : 0)
+        : 0;
+      const nextExpectedCash = drawer
+        ? computeExpectedDrawerCash({
+            openingCashPiasters: drawer.openingCashPiasters,
+            cashPaymentsPiasters: nextDrawerCashPay,
+            cashRefundsPiasters: drawer.cashRefundsPiasters,
+            cashExpensesPiasters: drawer.cashExpensesPiasters,
+          })
+        : 0;
+
+      if (session.environment === 'production' && auth.currentUser) {
+        const ptRef = doc(db, `centers/${session.centerId}/patients`, patient.id);
+        const entryRef = doc(db, `centers/${session.centerId}/patientLedger`, entryId);
+        const drwRef = drawer ? doc(db, `centers/${session.centerId}/cashDrawers`, drawer.id) : null;
+        try {
+          await runTransaction(db, async (tx) => {
+            const ptSnap = await tx.get(ptRef);
+            if (!ptSnap.exists()) throw new Error('ملف المريض غير موجود.');
+            const liveBal = Math.max(0, Math.round(Number(ptSnap.data().walletBalancePiasters || 0)));
+            const liveAfter = liveBal + payload.amountPiasters;
+            balanceBefore = liveBal;
+            balanceAfter = liveAfter;
+            entry.balanceBeforePiasters = liveBal;
+            entry.balanceAfterPiasters = liveAfter;
+
+            const safeEntry = sanitizeForFirestore(entry as unknown as Record<string, unknown>);
+            if (!drawer) delete safeEntry.cashDrawerId;
+
+            tx.set(entryRef, {
+              ...safeEntry,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: auth.currentUser!.uid,
+            });
+            tx.update(ptRef, {
+              walletBalancePiasters: liveAfter,
+              lastLedgerEntryId: entryId,
+              updatedAt: serverTimestamp(),
+            });
+            if (drwRef && drawer) {
+              const dSnap = await tx.get(drwRef);
+              if (!dSnap.exists() || dSnap.data().status !== 'open') {
+                throw new Error('الخزنة المختارة ليست مفتوحة.');
+              }
+              const dd = dSnap.data();
+              const cPay = Number(dd.cashPaymentsPiasters || 0) + (payload.method === 'cash' ? payload.amountPiasters : 0);
+              const vPay = Number(dd.visaTotalPiasters || 0) + (payload.method === 'visa' ? payload.amountPiasters : 0);
+              tx.update(drwRef, {
+                cashPaymentsPiasters: cPay,
+                visaTotalPiasters: vPay,
+                expectedCashPiasters: computeExpectedDrawerCash({
+                  openingCashPiasters: Number(dd.openingCashPiasters || 0),
+                  cashPaymentsPiasters: cPay,
+                  cashRefundsPiasters: Number(dd.cashRefundsPiasters || 0),
+                  cashExpensesPiasters: Number(dd.cashExpensesPiasters || 0),
+                }),
+                lastMovementId: entryId,
+                lastMovementType: 'wallet_deposit',
+                updatedAt: serverTimestamp(),
+              });
+            }
+          });
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'تعذر تسجيل الإيداع.', 'error');
+          throw error;
+        }
+      }
+
+      setState((prev) => ({
+        ...prev,
+        patientLedger: [entry, ...prev.patientLedger],
+        patients: prev.patients.map((p) =>
+          p.id === patient.id
+            ? { ...p, walletBalancePiasters: balanceAfter, lastLedgerEntryId: entryId, updatedAt: now }
+            : p
+        ),
+        cashDrawers: drawer
+          ? prev.cashDrawers.map((d) =>
+              d.id === drawer.id
+                ? {
+                    ...d,
+                    cashPaymentsPiasters: nextDrawerCashPay,
+                    visaTotalPiasters: nextDrawerVisa,
+                    expectedCashPiasters: nextExpectedCash,
+                    lastMovementId: entryId,
+                    lastMovementType: 'wallet_deposit',
+                    updatedAt: now,
+                  }
+                : d
+            )
+          : prev.cashDrawers,
+      }));
+      await appendAudit(
+        'wallet.deposit',
+        'patientLedger',
+        entryId,
+        `إيداع ${payload.method === 'cash' ? 'كاش' : 'فيزا'} في رصيد المريض ${patient.fullName} (${receiptNo})`,
+        patient.branchId
+      );
+      showToast(`تم تسجيل الإيداع وإصدار الإيصال رقم ${receiptNo}`);
+      return entry;
+    },
+    [session, state.patients, state.cashDrawers, state.patientLedger.length, appendAudit, showToast]
+  );
+
+  const refundPatientWallet = useCallback(
+    async (payload: {
+      patientId: string;
+      method: 'cash' | 'visa';
+      cardRef?: string;
+      amountPiasters: number;
+      entryDate: string;
+      cashDrawerId?: string;
+      notes?: string;
+    }): Promise<PatientLedgerEntry> => {
+      if (!session || !getRoleMeta(session.role).canApproveFinance) {
+        throw new Error('استرداد الرصيد متاح للإدارة فقط.');
+      }
+      const patient = state.patients.find((p) => p.id === payload.patientId);
+      if (!patient) throw new Error('ملف المريض غير موجود.');
+      if (!Number.isInteger(payload.amountPiasters) || payload.amountPiasters <= 0) {
+        throw new Error('أدخل مبلغ استرداد صحيح أكبر من صفر.');
+      }
+      let balanceBefore = Math.max(0, Math.round(patient.walletBalancePiasters ?? 0));
+      if (payload.amountPiasters > balanceBefore) {
+        throw new Error('المبلغ يتجاوز رصيد المريض المتاح.');
+      }
+
+      const drawer = payload.method === 'cash'
+        ? (payload.cashDrawerId
+            ? state.cashDrawers.find((d) => d.id === payload.cashDrawerId && d.status === 'open')
+            : state.cashDrawers.find((d) => d.branchId === patient.branchId && d.status === 'open'))
+        : undefined;
+      if (payload.method === 'cash' && !drawer) {
+        throw new Error('يرجى فتح خزنة للوردية أولاً قبل الاسترداد النقدي.');
+      }
+
+      const now = new Date().toISOString();
+      const entryId = makeId('wlr');
+      const year = (payload.entryDate || todayYmd()).slice(0, 4);
+      const receiptNo = `WLR-${year}-${String(state.patientLedger.length + 1).padStart(4, '0')}`;
+      let balanceAfter = balanceBefore - payload.amountPiasters;
+
+      const entry: PatientLedgerEntry = {
+        id: entryId,
+        centerId: session.centerId,
+        branchId: patient.branchId,
+        patientId: patient.id,
+        patientName: patient.fullName,
+        patientFileNo: patient.fileNo,
+        receiptNo,
+        type: 'refund',
+        method: payload.method,
+        cardRef: payload.method === 'visa' ? (payload.cardRef || '').trim() : '',
+        amountPiasters: payload.amountPiasters,
+        signedDeltaPiasters: -payload.amountPiasters,
+        balanceBeforePiasters: balanceBefore,
+        balanceAfterPiasters: balanceAfter,
+        cashDrawerId: drawer?.id || '',
+        entryDate: payload.entryDate,
+        notes: (payload.notes || '').trim(),
+        recordedByName: session.fullName,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: session.uid,
+      };
+
+      const nextCashRefunds = drawer ? drawer.cashRefundsPiasters + payload.amountPiasters : 0;
+      const nextExpectedCash = drawer
+        ? computeExpectedDrawerCash({
+            openingCashPiasters: drawer.openingCashPiasters,
+            cashPaymentsPiasters: drawer.cashPaymentsPiasters,
+            cashRefundsPiasters: nextCashRefunds,
+            cashExpensesPiasters: drawer.cashExpensesPiasters,
+          })
+        : 0;
+
+      if (session.environment === 'production' && auth.currentUser) {
+        const ptRef = doc(db, `centers/${session.centerId}/patients`, patient.id);
+        const entryRef = doc(db, `centers/${session.centerId}/patientLedger`, entryId);
+        const drwRef = drawer ? doc(db, `centers/${session.centerId}/cashDrawers`, drawer.id) : null;
+        try {
+          await runTransaction(db, async (tx) => {
+            const ptSnap = await tx.get(ptRef);
+            if (!ptSnap.exists()) throw new Error('ملف المريض غير موجود.');
+            const liveBal = Math.max(0, Math.round(Number(ptSnap.data().walletBalancePiasters || 0)));
+            if (payload.amountPiasters > liveBal) {
+              throw new Error('المبلغ يتجاوز الرصيد الفعلي المتاح للمريض.');
+            }
+            balanceBefore = liveBal;
+            balanceAfter = liveBal - payload.amountPiasters;
+            entry.balanceBeforePiasters = liveBal;
+            entry.balanceAfterPiasters = balanceAfter;
+
+            const safeEntry = sanitizeForFirestore(entry as unknown as Record<string, unknown>);
+            if (!drawer) delete safeEntry.cashDrawerId;
+
+            tx.set(entryRef, {
+              ...safeEntry,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: auth.currentUser!.uid,
+            });
+            tx.update(ptRef, {
+              walletBalancePiasters: balanceAfter,
+              lastLedgerEntryId: entryId,
+              updatedAt: serverTimestamp(),
+            });
+            if (drwRef && drawer) {
+              const dSnap = await tx.get(drwRef);
+              if (!dSnap.exists() || dSnap.data().status !== 'open') {
+                throw new Error('الخزنة المختارة ليست مفتوحة.');
+              }
+              const dd = dSnap.data();
+              const cRef = Number(dd.cashRefundsPiasters || 0) + payload.amountPiasters;
+              tx.update(drwRef, {
+                cashRefundsPiasters: cRef,
+                expectedCashPiasters: computeExpectedDrawerCash({
+                  openingCashPiasters: Number(dd.openingCashPiasters || 0),
+                  cashPaymentsPiasters: Number(dd.cashPaymentsPiasters || 0),
+                  cashRefundsPiasters: cRef,
+                  cashExpensesPiasters: Number(dd.cashExpensesPiasters || 0),
+                }),
+                lastMovementId: entryId,
+                lastMovementType: 'wallet_refund',
+                updatedAt: serverTimestamp(),
+              });
+            }
+          });
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : 'تعذر تسجيل الاسترداد.', 'error');
+          throw error;
+        }
+      }
+
+      setState((prev) => ({
+        ...prev,
+        patientLedger: [entry, ...prev.patientLedger],
+        patients: prev.patients.map((p) =>
+          p.id === patient.id
+            ? { ...p, walletBalancePiasters: balanceAfter, lastLedgerEntryId: entryId, updatedAt: now }
+            : p
+        ),
+        cashDrawers: drawer
+          ? prev.cashDrawers.map((d) =>
+              d.id === drawer.id
+                ? {
+                    ...d,
+                    cashRefundsPiasters: nextCashRefunds,
+                    expectedCashPiasters: nextExpectedCash,
+                    lastMovementId: entryId,
+                    lastMovementType: 'wallet_refund',
+                    updatedAt: now,
+                  }
+                : d
+            )
+          : prev.cashDrawers,
+      }));
+      await appendAudit(
+        'wallet.refund',
+        'patientLedger',
+        entryId,
+        `استرداد ${payload.method === 'cash' ? 'كاش' : 'فيزا'} من رصيد المريض ${patient.fullName} (${receiptNo})`,
+        patient.branchId
+      );
+      showToast(`تم تسجيل الاسترداد وإصدار الإيصال رقم ${receiptNo}`);
+      return entry;
+    },
+    [session, state.patients, state.cashDrawers, state.patientLedger.length, appendAudit, showToast]
+  );
+
+  const getPatientLedger = useCallback(
+    (patientId: string) =>
+      state.patientLedger
+        .filter((e) => e.patientId === patientId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [state.patientLedger]
   );
 
   // ---------- Phase 2B: Packages, Non-Duplicating Sessions, Clinical & Mounjaro ----------
@@ -4316,15 +5197,58 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         throw new Error('المبلغ يتجاوز المتبقي على الفاتورة.');
       }
 
-      const drawer = payload.cashDrawerId
-        ? state.cashDrawers.find((d) => d.id === payload.cashDrawerId && d.status === 'open')
-        : state.cashDrawers.find((d) => d.branchId === inv.branchId && d.status === 'open');
+      const isWallet = payload.method === 'wallet';
+      const targetPatient = state.patients.find((p) => p.id === inv.patientId);
+      if (isWallet) {
+        if (!targetPatient) throw new Error('ملف المريض غير موجود.');
+        const currentWallet = Math.max(0, Math.round(targetPatient.walletBalancePiasters ?? 0));
+        if (payload.amountPiasters > currentWallet) {
+          throw new Error('رصيد المريض غير كافٍ لسداد هذا المبلغ.');
+        }
+      }
+
+      const drawer = isWallet
+        ? undefined
+        : payload.cashDrawerId
+          ? state.cashDrawers.find((d) => d.id === payload.cashDrawerId && d.status === 'open')
+          : state.cashDrawers.find((d) => d.branchId === inv.branchId && d.status === 'open');
       if (payload.method === 'cash' && !drawer) {
         throw new Error('يرجى فتح خزنة للوردية أولاً قبل تحصيل الكاش.');
       }
 
       const now = new Date().toISOString();
       const payId = makeId('pay');
+      const walletLedgerId = isWallet ? makeId('wld') : undefined;
+      const walletBefore = targetPatient ? Math.max(0, Math.round(targetPatient.walletBalancePiasters ?? 0)) : 0;
+      let walletAfter = isWallet ? walletBefore - payload.amountPiasters : walletBefore;
+
+      const ledgerEntry: PatientLedgerEntry | undefined =
+        isWallet && targetPatient && walletLedgerId
+          ? {
+              id: walletLedgerId,
+              centerId: session.centerId,
+              branchId: inv.branchId,
+              patientId: targetPatient.id,
+              patientName: targetPatient.fullName,
+              patientFileNo: targetPatient.fileNo,
+              receiptNo: `WLD-${(payload.paidDate || todayYmd()).slice(0, 4)}-${String(state.patientLedger.length + 1).padStart(4, '0')}`,
+              type: 'invoice_deduction',
+              method: 'wallet',
+              amountPiasters: payload.amountPiasters,
+              signedDeltaPiasters: -payload.amountPiasters,
+              balanceBeforePiasters: walletBefore,
+              balanceAfterPiasters: walletAfter,
+              invoiceId: inv.id,
+              invoiceNo: inv.invoiceNo,
+              entryDate: payload.paidDate,
+              notes: payload.notes.trim() || `خصم تلقائي لسداد فاتورة ${inv.invoiceNo}`,
+              recordedByName: session.fullName,
+              createdAt: now,
+              updatedAt: now,
+              createdBy: session.uid,
+            }
+          : undefined;
+
       const payment: PaymentRecord = {
         id: payId,
         centerId: session.centerId,
@@ -4335,6 +5259,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         patientName: inv.patientName,
         installmentId: payload.installmentId || undefined,
         cashDrawerId: drawer?.id,
+        walletLedgerId,
         method: payload.method,
         cardRef: payload.method === 'visa' ? payload.cardRef.trim() : '',
         amountPiasters: payload.amountPiasters,
@@ -4379,6 +5304,8 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         const payRef = doc(db, `centers/${session.centerId}/payments`, payId);
         const drwRef = drawer ? doc(db, `centers/${session.centerId}/cashDrawers`, drawer.id) : null;
         const instRef = targetInst ? doc(db, `centers/${session.centerId}/installments`, targetInst.id) : null;
+        const ptRef = isWallet && targetPatient ? doc(db, `centers/${session.centerId}/patients`, targetPatient.id) : null;
+        const ledRef = isWallet && walletLedgerId ? doc(db, `centers/${session.centerId}/patientLedger`, walletLedgerId) : null;
         try {
           await runTransaction(db, async (tx) => {
             const invSnap = await tx.get(invRef);
@@ -4391,6 +5318,30 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
             }
             const txPaid = livePaid + payload.amountPiasters;
             const txRem = Math.max(0, liveTotal - txPaid);
+
+            if (isWallet && ptRef && ledRef && ledgerEntry) {
+              const ptSnap = await tx.get(ptRef);
+              if (!ptSnap.exists()) throw new Error('ملف المريض غير موجود.');
+              const liveWallet = Math.max(0, Math.round(Number(ptSnap.data().walletBalancePiasters || 0)));
+              if (payload.amountPiasters > liveWallet) {
+                throw new Error('رصيد المريض غير كافٍ لسداد هذا المبلغ.');
+              }
+              walletAfter = liveWallet - payload.amountPiasters;
+              ledgerEntry.balanceBeforePiasters = liveWallet;
+              ledgerEntry.balanceAfterPiasters = walletAfter;
+              tx.set(ledRef, {
+                ...sanitizeForFirestore(ledgerEntry as unknown as Record<string, unknown>),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                createdBy: auth.currentUser!.uid,
+              });
+              tx.update(ptRef, {
+                walletBalancePiasters: walletAfter,
+                lastLedgerEntryId: walletLedgerId,
+                updatedAt: serverTimestamp(),
+              });
+            }
+
             tx.set(payRef, {
               ...sanitizeForFirestore(payment as unknown as Record<string, unknown>),
               createdAt: serverTimestamp(),
@@ -4450,6 +5401,15 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         payments: [payment, ...prev.payments],
+        patientLedger: ledgerEntry ? [ledgerEntry, ...prev.patientLedger] : prev.patientLedger,
+        patients:
+          isWallet && targetPatient && walletLedgerId
+            ? prev.patients.map((p) =>
+                p.id === targetPatient.id
+                  ? { ...p, walletBalancePiasters: walletAfter, lastLedgerEntryId: walletLedgerId, updatedAt: now }
+                  : p
+              )
+            : prev.patients,
         invoices: prev.invoices.map((i) =>
           i.id === inv.id
             ? {
@@ -4487,11 +5447,15 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
         'payment.create',
         'payments',
         payId,
-        `تحصيل ${payload.method === 'cash' ? 'كاش' : 'فيزا'} للفاتورة ${inv.invoiceNo}`
+        `تحصيل ${payload.method === 'cash' ? 'كاش' : payload.method === 'visa' ? 'فيزا' : 'من رصيد المريض'} للفاتورة ${inv.invoiceNo}`
       );
-      showToast('تم تسجيل الدفعة وتحديث الفاتورة والخزنة.');
+      showToast(
+        isWallet
+          ? 'تم خصم الدفعة من رصيد المريض وتحديث الفاتورة.'
+          : 'تم تسجيل الدفعة وتحديث الفاتورة والخزنة.'
+      );
     },
-    [session, state.invoices, state.cashDrawers, state.installments, appendAudit, showToast]
+    [session, state.invoices, state.patients, state.patientLedger.length, state.cashDrawers, state.installments, appendAudit, showToast]
   );
 
   const createRefund = useCallback(
@@ -6402,10 +7366,36 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
       branchId: string;
       phone: string;
       messageType: WhatsAppMessageLog['messageType'];
+      appointmentId?: string;
+      targetDate?: string;
     }) => {
       if (!session) return;
       const now = new Date().toISOString();
       const logId = makeId('wamsg');
+      const newEntry: WhatsAppMessageLog = {
+        id: logId,
+        centerId: session.centerId,
+        branchId: payload.branchId,
+        patientId: payload.patientId,
+        patientName: payload.patientName,
+        phone: payload.phone,
+        messageType: payload.messageType,
+        channel: 'wa_me_manual',
+        ...(payload.appointmentId ? { appointmentId: payload.appointmentId } : {}),
+        ...(payload.targetDate ? { targetDate: payload.targetDate } : {}),
+        sentByName: session.fullName,
+        sentAt: now,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: auth.currentUser?.uid || session.uid,
+      };
+
+      // Immediately update local state so reminder banners & badges reflect sent state right away
+      setState((prev) => ({
+        ...prev,
+        messageLogs: [newEntry, ...prev.messageLogs],
+      }));
+
       if (session.environment === 'production' && auth.currentUser) {
         const path = `centers/${session.centerId}/messageLog`;
         try {
@@ -6417,14 +7407,16 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
             phone: payload.phone,
             messageType: payload.messageType,
             channel: 'wa_me_manual',
+            ...(payload.appointmentId ? { appointmentId: payload.appointmentId } : {}),
+            ...(payload.targetDate ? { targetDate: payload.targetDate } : {}),
             sentByName: session.fullName,
             sentAt: now,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
             createdBy: auth.currentUser.uid,
           });
-        } catch {
-          // Non-blocking audit log
+        } catch (err) {
+          console.error('Failed to persist WhatsApp message log', err);
         }
       }
       await appendAudit(
@@ -6439,7 +7431,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetSandbox = useCallback(() => {
-    const fresh = createSandboxSeed();
+    const fresh = { ...createSandboxSeed(), messageLogs: [] };
     setState(fresh);
     localStorage.setItem(SANDBOX_STORAGE_KEY, JSON.stringify(fresh));
     showToast('تمت إعادة ضبط البيانات التجريبية', 'info');
@@ -6471,6 +7463,9 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     leads: state.leads,
     waitlist: state.waitlist,
     patientCards: state.patientCards,
+    cardBatches: state.cardBatches,
+    membershipCardNextSeq: state.membershipCardNextSeq,
+    patientLedger: state.patientLedger,
     packageTemplates: state.packageTemplates,
     patientPackages: state.patientPackages,
     sessions: state.sessions,
@@ -6507,6 +7502,7 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     maintenance: state.maintenance,
     ratings: state.ratings,
     services: state.services,
+    messageLogs: state.messageLogs,
     auditLog: state.auditLog,
     settings: state.settings,
     duplicateGroups,
@@ -6544,9 +7540,15 @@ export function ItqanProvider({ children }: { children: React.ReactNode }) {
     addWaitlistEntry,
     updateWaitlistStatus,
     issuePatientCard,
+    issueCardBatch,
+    linkAvailableCardToPatient,
+    replacePatientCard,
     revokePatientCard,
     lookupCardByQrToken,
     getPatientCards,
+    depositPatientWallet,
+    refundPatientWallet,
+    getPatientLedger,
     savePackageTemplate,
     assignPackageToPatient,
     freezePatientPackage,

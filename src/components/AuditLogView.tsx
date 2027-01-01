@@ -25,10 +25,10 @@ export function AuditLogView() {
 
   if (!canView) {
     return (
-      <div className="rounded-xl border border-[#E5EAF0] bg-white px-6 py-16 text-center">
+      <div className="rosa-leaf-card border border-[#E2E7DC] bg-white px-6 py-16 text-center">
         <Lock className="mx-auto h-6 w-6 text-[#8896AA]" />
-        <h1 className="mt-3 text-base font-semibold text-[#22304A]">سجل العمليات للإدارة فقط</h1>
-        <p className="mt-1 text-xs text-[#5C6B82]">
+        <h1 className="mt-3 text-base font-semibold text-[#0B3F3A]">سجل العمليات للإدارة فقط</h1>
+        <p className="mt-1 text-xs text-[#4E615C]">
           متاح لمدير النظام ومدير الفرع فقط للمراجعة والتدقيق.
         </p>
       </div>
@@ -41,8 +41,8 @@ export function AuditLogView() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-[#22304A]">سجل العمليات</h1>
-          <p className="mt-1 text-xs text-[#5C6B82]">
+          <h1 className="text-xl font-semibold text-[#0B3F3A]">سجل العمليات</h1>
+          <p className="mt-1 text-xs text-[#4E615C]">
             سجل غير قابل للتعديل أو الحذف ({rows.length} حدث).
           </p>
         </div>
@@ -51,15 +51,15 @@ export function AuditLogView() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="بحث في الأحداث أو الموظف..."
-          className="h-10 w-full max-w-xs rounded-lg border border-[#E5EAF0] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
+          className="h-10 w-full max-w-xs rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
         />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-[#E5EAF0] bg-white">
+      <div className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] border-collapse text-sm">
             <thead>
-              <tr className="border-b border-[#E5EAF0] bg-[#FAFBFC] text-right text-xs font-medium text-[#5C6B82]">
+              <tr className="border-b border-[#E2E7DC] bg-[#F8F9F4] text-right text-xs font-medium text-[#4E615C]">
                 <th className="px-4 py-3">الوقت</th>
                 <th className="px-4 py-3">المنفّذ</th>
                 <th className="px-4 py-3">الإجراء</th>
@@ -70,20 +70,20 @@ export function AuditLogView() {
             <tbody className="divide-y divide-[#EDF1F5]">
               {rows.map((l) => (
                 <tr key={l.id}>
-                  <td className="px-4 py-3 text-xs text-[#5C6B82] whitespace-nowrap tabular-nums">
+                  <td className="px-4 py-3 text-xs text-[#4E615C] whitespace-nowrap tabular-nums">
                     {formatArabicDateTime(l.createdAt)}
                   </td>
                   <td className="px-4 py-3 text-xs">
-                    <div className="font-medium text-[#22304A]">{l.actorName}</div>
+                    <div className="font-medium text-[#0B3F3A]">{l.actorName}</div>
                     <div className="text-[#8896AA]">{getRoleMeta(l.actorRole).label}</div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-[#5C6B82] tabular-nums" dir="ltr">
+                  <td className="px-4 py-3 text-xs text-[#4E615C] tabular-nums" dir="ltr">
                     {l.action}
                   </td>
-                  <td className="px-4 py-3 text-xs text-[#5C6B82] whitespace-nowrap">
+                  <td className="px-4 py-3 text-xs text-[#4E615C] whitespace-nowrap">
                     {branchName(l.branchId)}
                   </td>
-                  <td className="px-4 py-3 text-xs text-[#22304A]">{l.summary}</td>
+                  <td className="px-4 py-3 text-xs text-[#0B3F3A]">{l.summary}</td>
                 </tr>
               ))}
             </tbody>

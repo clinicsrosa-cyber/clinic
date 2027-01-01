@@ -12,10 +12,12 @@ import {
   X,
 } from 'lucide-react';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { useI18n } from '../context/I18nContext';
 import { useItqan } from '../context/ItqanContext';
 import { ROLE_LIST } from '../lib/rbac';
 import { resolveLoginIdentifier, USERNAME_REGEX } from '../lib/validation';
 import type { Role } from '../types/domain';
+import { LanguageToggle } from './LanguageToggle';
 import { PWAInstallButton } from './PWAInstallButton';
 
 /**
@@ -38,28 +40,29 @@ const ROSA_LOGO_SRC = '/rosa-logo.jpg';
 
 /**
  * Renders the exact attached Rosa logo file verbatim without redrawing or editing it.
- * Uses a circular clip to trim only the square outer background margin on the #FAFBF5 canvas.
+ * Uses a circular clip to trim only the square outer background margin on the #F8F9F4 canvas.
  */
 function RosaLogo({ className = '' }: { className?: string }) {
+  const { t } = useI18n();
   const [logoMissing, setLogoMissing] = useState(false);
 
   if (logoMissing) {
     return (
       <span
-        className={`inline-block text-3xl font-extrabold tracking-tight text-[#0B3F3A] sm:text-4xl ${className}`}
+        className={`inline-block text-3xl font-bold tracking-tight text-[#0B3F3A] sm:text-4xl ${className}`}
       >
-        عيادات روزا
+        {t.meta.appName}
       </span>
     );
   }
 
   return (
     <div
-      className={`h-24 w-24 shrink-0 overflow-hidden rounded-full bg-white sm:h-28 sm:w-28 ${className}`}
+      className={`h-32 w-32 shrink-0 overflow-hidden rounded-full bg-white ring-[5px] ring-[#0B3F3A] sm:h-36 sm:w-36 lg:h-40 lg:w-40 ${className}`}
     >
       <img
         src={ROSA_LOGO_SRC}
-        alt="عيادات روزا"
+        alt={t.meta.appName}
         referrerPolicy="no-referrer"
         onError={() => setLogoMissing(true)}
         className="h-full w-full scale-[1.09] object-cover"
@@ -83,9 +86,10 @@ function CopyRow({
   itemKey: string;
   onCopy: (key: string, text: string) => void;
 }) {
+  const { t } = useI18n();
   const isCopied = copiedKey === itemKey;
   return (
-    <div className="flex items-center justify-between gap-3 border border-[#DCE2D8] bg-[#FAFBF5] px-3.5 py-2.5 rounded-lg">
+    <div className="rosa-leaf-sm flex items-center justify-between gap-3 border border-[#E2E7DC] bg-[#F8F9F4] px-3.5 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="text-xs font-bold text-[#0B3F3A]">
           {label}
@@ -102,15 +106,15 @@ function CopyRow({
       <button
         type="button"
         onClick={() => onCopy(itemKey, value)}
-        className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-xs font-bold transition-colors duration-150 cursor-pointer ${
+        className={`rosa-leaf-sm flex min-h-[44px] shrink-0 items-center gap-1.5 border px-3.5 text-xs font-bold transition-colors duration-150 cursor-pointer ${
           isCopied
             ? 'border-[#B8CD34] bg-[#B8CD34] text-[#0B3F3A]'
             : 'border-[#DCE2D8] bg-white text-[#0B3F3A] hover:border-[#0B3F3A]'
         }`}
-        aria-label={`نسخ ${label}`}
+        aria-label={`${t.login.copy} ${label}`}
       >
         {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-        <span>{isCopied ? 'تم النسخ' : 'نسخ'}</span>
+        <span>{isCopied ? t.login.copied : t.login.copy}</span>
       </button>
     </div>
   );
@@ -129,6 +133,7 @@ export function LoginView() {
     rejectedAuthInfo,
     clearRejectedAuthInfo,
   } = useItqan();
+  const { t, roleLabel } = useI18n();
 
   const [authTab, setAuthTab] = useState<AuthTab>('google');
   const [selectedRole, setSelectedRole] = useState<Role>('system_admin');
@@ -201,7 +206,7 @@ export function LoginView() {
     setFieldErrors({});
 
     if (cooldownLeft > 0) {
-      setFormError(`تم إيقاف المحاولات مؤقتاً لحماية الحساب. يرجى الانتظار ${cooldownLeft} ثانية.`);
+      setFormError(t.login.errCooldown(cooldownLeft));
       return;
     }
 
@@ -209,19 +214,19 @@ export function LoginView() {
     const nextFieldErrors: { email?: string; password?: string } = {};
 
     if (!cleanIdentifier) {
-      nextFieldErrors.email = 'يرجى إدخال اسم المستخدم أو البريد الإلكتروني.';
+      nextFieldErrors.email = t.login.errIdentifierRequired;
     } else if (cleanIdentifier.includes('@')) {
       if (!EMAIL_REGEX.test(cleanIdentifier)) {
-        nextFieldErrors.email = 'صيغة البريد الإلكتروني غير صحيحة.';
+        nextFieldErrors.email = t.login.errEmailInvalid;
       }
     } else if (!USERNAME_REGEX.test(cleanIdentifier.toLowerCase())) {
-      nextFieldErrors.email = 'اسم المستخدم غير صالح (3 إلى 32 حرفاً إنجليزياً أو أرقاماً أو _ أو -).';
+      nextFieldErrors.email = t.login.errUsernameInvalid;
     }
 
     if (!password) {
-      nextFieldErrors.password = 'يرجى إدخال كلمة المرور.';
+      nextFieldErrors.password = t.login.errPasswordRequired;
     } else if (password.length < 8) {
-      nextFieldErrors.password = 'كلمة المرور يجب ألا تقل عن 8 أحرف.';
+      nextFieldErrors.password = t.login.errPasswordMin;
     }
 
     if (nextFieldErrors.email || nextFieldErrors.password) {
@@ -246,12 +251,10 @@ export function LoginView() {
           if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
             setFailedAttempts(0);
             setCooldownLeft(COOLDOWN_SECONDS);
-            setFormError(
-              `تم إيقاف المحاولات لمدة ${COOLDOWN_SECONDS} ثانية بعد ${MAX_FAILED_ATTEMPTS} محاولات غير صحيحة.`
-            );
+            setFormError(t.login.errTooManyAttempts(COOLDOWN_SECONDS, MAX_FAILED_ATTEMPTS));
           } else {
             setFailedAttempts(nextAttempts);
-            setFormError(result.errorMessage || 'اسم المستخدم أو كلمة المرور غير صحيحة.');
+            setFormError(result.errorMessage || t.login.errInvalidCreds);
           }
         } else if (result.errorMessage) {
           setFormError(result.errorMessage);
@@ -273,16 +276,16 @@ export function LoginView() {
 
     const cleanIdentifier = email.trim();
     if (!cleanIdentifier) {
-      setFieldErrors({ email: 'أدخل البريد الإلكتروني أو اسم المستخدم أولاً.' });
+      setFieldErrors({ email: t.login.errResetIdentifierRequired });
       return;
     }
     const resolved = resolveLoginIdentifier(cleanIdentifier);
     if (resolved.isUsername) {
-      setFormError('حسابات الموظفين باسم المستخدم يتم إعادة تعيين كلمة السر لها عن طريق مدير العيادة.');
+      setFormError(t.login.errResetUsername);
       return;
     }
     if (!EMAIL_REGEX.test(cleanIdentifier)) {
-      setFieldErrors({ email: 'صيغة البريد الإلكتروني غير صحيحة.' });
+      setFieldErrors({ email: t.login.errEmailInvalid });
       return;
     }
 
@@ -335,92 +338,122 @@ export function LoginView() {
   const isBusy = loadingGoogle || submittingPassword || sendingReset;
 
   return (
-    <div className="min-h-screen bg-[#FAFBF5] text-[#0B3F3A] flex flex-col">
-      {/* Main calm viewport */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 py-10 sm:px-10 lg:flex-row lg:items-center lg:gap-20 lg:py-16">
-        {/* Brand column (Right in RTL): restrained, serene, spacious */}
-        <header className="mb-10 flex flex-col items-start lg:mb-0 lg:w-[44%]">
+    <div className="min-h-screen bg-[#F8F9F4] text-[#0B3F3A] flex flex-col">
+      {/* Mobile-only botanical curved lime arch header matching attached mockup */}
+      <div className="relative bg-[#B8CD34] pt-4 pb-10 lg:hidden">
+        <div className="flex justify-end px-4">
+          <LanguageToggle compact />
+        </div>
+        <div className="mt-2 flex flex-col items-center justify-center">
           <RosaLogo />
+        </div>
+        <svg
+          className="pointer-events-none absolute inset-x-0 -bottom-px h-10 w-full text-[#F8F9F4]"
+          viewBox="0 0 1440 120"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path d="M0,20 Q720,145 1440,20 L1440,120 L0,120 Z" fill="currentColor" />
+        </svg>
+      </div>
 
-          <div
-            className="mt-8 h-[3px] w-12 bg-[#B8CD34]"
-            aria-hidden="true"
-          />
+      {/* Desktop language toggle */}
+      <div className="mx-auto hidden w-full max-w-6xl justify-end px-10 pt-5 lg:flex">
+        <LanguageToggle compact />
+      </div>
 
-          <h1 className="mt-6 text-3xl font-extrabold leading-tight text-[#0B3F3A] sm:text-4xl lg:text-[42px] [text-wrap:balance]">
-            مرحباً بعودتك
+      {/* Main calm viewport */}
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-start px-5 pt-4 pb-8 sm:px-10 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:py-12">
+        {/* Mobile greeting directly above form matching attached mockup */}
+        <header className="mb-5 text-center lg:hidden">
+          <h1 className="text-2xl font-bold leading-tight text-[#0B3F3A] sm:text-3xl">
+            {t.login.welcome}
           </h1>
-
-          <p className="mt-4 max-w-sm text-base leading-relaxed text-[#4E615C]">
-            بوابة الدخول الخاصة بفريق عمل عيادات روزا.
+          <p className="mt-1.5 text-sm leading-relaxed text-[#4E615C]">
+            {t.login.subtitle}
           </p>
         </header>
 
-        {/* Single primary focal anchor (Left in RTL): flat hairline login surface */}
+        {/* Desktop Brand column featuring matching lime botanical arch card */}
+        <header className="hidden lg:flex lg:w-[44%] lg:flex-col lg:items-center lg:text-center">
+          <div className="rosa-leaf-card relative w-full overflow-hidden border border-[#DCE2D8] bg-white pb-10">
+            <div className="relative bg-[#B8CD34] pt-10 pb-12">
+              <div className="flex justify-center">
+                <RosaLogo />
+              </div>
+              <svg
+                className="pointer-events-none absolute inset-x-0 -bottom-px h-12 w-full text-white"
+                viewBox="0 0 1440 120"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path d="M0,18 Q720,145 1440,18 L1440,120 L0,120 Z" fill="currentColor" />
+              </svg>
+            </div>
+            <div className="px-8 pt-2">
+              <h1 className="text-3xl font-bold leading-tight text-[#0B3F3A] [text-wrap:balance]">
+                {t.login.welcome}
+              </h1>
+              <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-[#4E615C]">
+                {t.login.subtitle}
+              </p>
+            </div>
+          </div>
+        </header>
+
+        {/* Single primary focal anchor: flat hairline leaf login surface */}
         <section
-          aria-label="نموذج تسجيل الدخول"
-          className="w-full max-w-[460px] rounded-xl border border-[#DCE2D8] bg-white p-7 sm:p-10 lg:ms-auto"
+          aria-label={t.login.formAria}
+          className="rosa-leaf-card mx-auto w-full max-w-[460px] border border-[#E2E7DC] bg-white p-6 sm:p-9 lg:mx-0 lg:ms-auto"
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-extrabold text-[#0B3F3A]">
-                تسجيل الدخول
+              <h2 className="text-xl font-bold text-[#0B3F3A]">
+                {t.login.heading}
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[#4E615C]">
-                استخدم حسابك المعتمد للوصول إلى فرعك.
+                {t.login.subheading}
               </p>
             </div>
             {isBusy && (
               <span className="inline-flex items-center gap-1.5 pt-1 text-xs font-bold text-[#0B3F3A]">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                <span>انتظر</span>
+                <span>{t.common.wait}</span>
               </span>
             )}
           </div>
 
-          {/* Clean underline tabs — zero pills, 44px minimum height */}
+          {/* Segmented leaf tabs matching Rosa calendar switch — 44px+ height */}
           <div
-            className="mt-7 flex border-b border-[#DCE2D8]"
+            className="rosa-leaf-track mt-7 flex bg-[#ECEFE3] p-1"
             role="tablist"
-            aria-label="طريقة تسجيل الدخول"
+            aria-label={t.login.methodAria}
           >
             <button
               type="button"
               role="tab"
               aria-selected={authTab === 'google'}
               onClick={() => setAuthTab('google')}
-              className={`relative min-h-[48px] flex-1 px-3 text-sm font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+              className={`rosa-leaf-btn min-h-[44px] flex-1 px-3 text-sm font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                 authTab === 'google'
-                  ? 'text-[#0B3F3A]'
-                  : 'text-[#6E7E79] hover:text-[#0B3F3A]'
+                  ? 'bg-[#0B3F3A] text-white'
+                  : 'text-[#4E615C] hover:text-[#0B3F3A]'
               }`}
             >
-              <span>حساب Google</span>
-              {authTab === 'google' && (
-                <span
-                  className="absolute inset-x-0 -bottom-px h-[2px] bg-[#B8CD34]"
-                  aria-hidden="true"
-                />
-              )}
+              <span>{t.login.tabGoogle}</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={authTab === 'password'}
               onClick={() => setAuthTab('password')}
-              className={`relative min-h-[48px] flex-1 px-3 text-sm font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+              className={`rosa-leaf-btn min-h-[44px] flex-1 px-3 text-sm font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
                 authTab === 'password'
-                  ? 'text-[#0B3F3A]'
-                  : 'text-[#6E7E79] hover:text-[#0B3F3A]'
+                  ? 'bg-[#0B3F3A] text-white'
+                  : 'text-[#4E615C] hover:text-[#0B3F3A]'
               }`}
             >
-              <span>اسم المستخدم وكلمة السر</span>
-              {authTab === 'password' && (
-                <span
-                  className="absolute inset-x-0 -bottom-px h-[2px] bg-[#B8CD34]"
-                  aria-hidden="true"
-                />
-              )}
+              <span>{t.login.tabPassword}</span>
             </button>
           </div>
 
@@ -429,12 +462,12 @@ export function LoginView() {
             <div
               role="alert"
               aria-live="polite"
-              className={`mt-6 flex items-start gap-3 rounded-lg border px-4 py-3 text-sm leading-relaxed ${
+              className={`rosa-leaf-sm mt-6 flex items-start gap-3 border px-4 py-3 text-sm leading-relaxed ${
                 formError || toast?.type === 'error'
                   ? 'border-[#DFB8B4] bg-[#FCF4F3] text-[#7D221A]'
                   : toast?.type === 'success'
                     ? 'border-[#B8CD34] bg-[#F5F8E2] text-[#0B3F3A]'
-                    : 'border-[#DCE2D8] bg-[#FAFBF5] text-[#0B3F3A]'
+                    : 'border-[#E2E7DC] bg-[#F8F9F4] text-[#0B3F3A]'
               }`}
             >
               {formError || toast?.type === 'error' ? (
@@ -446,8 +479,8 @@ export function LoginView() {
               <button
                 type="button"
                 onClick={dismissAlerts}
-                className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg opacity-70 transition-opacity duration-150 hover:opacity-100 cursor-pointer"
-                aria-label="إغلاق التنبيه"
+                className="rosa-leaf-sm -m-2 flex h-11 w-11 shrink-0 items-center justify-center opacity-70 transition-opacity duration-150 hover:opacity-100 cursor-pointer"
+                aria-label={t.common.closeAlert}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -458,7 +491,7 @@ export function LoginView() {
           {rejectedAuthInfo && (
             <div
               role="alert"
-              className="mt-6 rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] p-4 text-sm text-[#0B3F3A]"
+              className="rosa-leaf-sm mt-6 border border-[#DFB8B4] bg-[#FCF4F3] p-4 text-sm text-[#0B3F3A]"
             >
               <div className="flex items-start gap-3">
                 <AlertCircle
@@ -467,41 +500,35 @@ export function LoginView() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-[#7D221A]">
-                    {rejectedAuthInfo.reason === 'not_registered' &&
-                      'هذا الحساب غير مفعّل للدخول بعد'}
-                    {rejectedAuthInfo.reason === 'invalid_admin_doc' &&
-                      'تعذر التحقق من صلاحيات الحساب'}
-                    {rejectedAuthInfo.reason === 'email_unverified' &&
-                      'يرجى تأكيد البريد الإلكتروني أولاً'}
-                    {rejectedAuthInfo.reason === 'inactive' &&
-                      'هذا الحساب موقوف حالياً'}
-                    {rejectedAuthInfo.reason === 'permission_error' &&
-                      'تعذر الاتصال بخدمة التحقق حالياً'}
+                    {rejectedAuthInfo.reason === 'not_registered' && t.login.rejNotRegistered}
+                    {rejectedAuthInfo.reason === 'invalid_admin_doc' && t.login.rejInvalidAdmin}
+                    {rejectedAuthInfo.reason === 'email_unverified' && t.login.rejEmailUnverified}
+                    {rejectedAuthInfo.reason === 'inactive' && t.login.rejInactive}
+                    {rejectedAuthInfo.reason === 'permission_error' && t.login.rejPermissionError}
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#6E2C25]">
                     {rejectedAuthInfo.reason === 'not_registered' &&
                       (IS_PRODUCTION_UI
-                        ? 'تواصل مع إدارة العيادة لإضافة حسابك وتحديد فرعك، ويمكنك نسخ معرّف الحساب أدناه.'
-                        : 'الحساب غير مضاف في قائمة الموظفين أو مديري النظام بعد. استخدم البيانات أدناه لإتمام الإعداد.')}
+                        ? t.login.rejNotRegisteredDescProd
+                        : t.login.rejNotRegisteredDescDev)}
                     {rejectedAuthInfo.reason === 'invalid_admin_doc' &&
                       (IS_PRODUCTION_UI
-                        ? 'يرجى التواصل مع إدارة العيادة لمراجعة صلاحيات الحساب.'
-                        : 'تحقق من صحة قيم الحقول في سجل مدير النظام.')}
+                        ? t.login.rejInvalidAdminDescProd
+                        : t.login.rejInvalidAdminDescDev)}
                     {rejectedAuthInfo.reason === 'email_unverified' &&
-                      'افتح رسالة التفعيل المرسلة إلى بريدك الإلكتروني ثم أعد المحاولة.'}
-                    {rejectedAuthInfo.reason === 'inactive' &&
-                      'تواصل مع إدارة العيادة لإعادة تفعيل حسابك.'}
+                      t.login.rejEmailUnverifiedDesc}
+                    {rejectedAuthInfo.reason === 'inactive' && t.login.rejInactiveDesc}
                     {rejectedAuthInfo.reason === 'permission_error' &&
                       (IS_PRODUCTION_UI
-                        ? 'يرجى المحاولة بعد قليل أو التواصل مع إدارة العيادة.'
-                        : rejectedAuthInfo.detail || 'تعذر قراءة الصلاحيات. أعد المحاولة.')}
+                        ? t.login.rejPermissionDescProd
+                        : rejectedAuthInfo.detail || t.login.rejPermissionDescDev)}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={dismissAlerts}
                   className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[#7D221A]/70 transition-colors duration-150 hover:text-[#7D221A] cursor-pointer"
-                  aria-label="إغلاق التنبيه"
+                  aria-label={t.common.closeAlert}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -511,7 +538,7 @@ export function LoginView() {
                 rejectedAuthInfo.reason === 'invalid_admin_doc' &&
                 rejectedAuthInfo.adminDocSnapshot && (
                   <div className="mt-3 rounded-lg border border-[#DFB8B4] bg-white p-3 text-xs">
-                    <div className="font-bold text-[#7D221A]">القيم الحالية:</div>
+                    <div className="font-bold text-[#7D221A]">{t.login.currentValues}</div>
                     <div className="mt-1.5 space-y-1 font-mono text-[11px]" dir="ltr">
                       <div>
                         role: {rejectedAuthInfo.adminDocSnapshot.roleValue} (
@@ -528,7 +555,7 @@ export function LoginView() {
               <div className="mt-4 space-y-2">
                 {rejectedAuthInfo.email && (
                   <CopyRow
-                    label="البريد الإلكتروني"
+                    label={t.common.email}
                     value={rejectedAuthInfo.email}
                     itemKey="email"
                     copiedKey={copiedKey}
@@ -536,7 +563,7 @@ export function LoginView() {
                   />
                 )}
                 <CopyRow
-                  label="معرّف الحساب"
+                  label={t.login.accountId}
                   value={rejectedAuthInfo.uid}
                   itemKey="uid"
                   copiedKey={copiedKey}
@@ -548,14 +575,14 @@ export function LoginView() {
                     rejectedAuthInfo.reason === 'invalid_admin_doc') && (
                     <>
                       <CopyRow
-                        label="قاعدة البيانات"
+                        label={t.login.database}
                         value={firebaseConfig.firestoreDatabaseId}
                         itemKey="dbId"
                         copiedKey={copiedKey}
                         onCopy={handleCopy}
                       />
                       <CopyRow
-                        label="مسار الوثيقة"
+                        label={t.login.docPath}
                         value={docPath}
                         itemKey="path"
                         copiedKey={copiedKey}
@@ -565,10 +592,10 @@ export function LoginView() {
                         href={FIRESTORE_CONSOLE_URL}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-1 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B]"
+                        className="rosa-leaf-btn mt-1 inline-flex min-h-[44px] w-full items-center justify-center gap-2 bg-[#0B3F3A] px-4 text-xs font-bold text-white transition-colors duration-150 hover:bg-[#082F2B]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>فتح وحدة التحكم</span>
+                        <span>{t.login.openConsole}</span>
                       </a>
                     </>
                   )}
@@ -583,7 +610,7 @@ export function LoginView() {
                 type="button"
                 onClick={handleGoogleLogin}
                 disabled={loadingGoogle}
-                className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-lg bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
+                className="rosa-leaf-btn flex min-h-[52px] w-full items-center justify-center gap-3 bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
               >
                 {loadingGoogle ? (
                   <Loader2 className="h-4 w-4 animate-spin text-[#B8CD34]" aria-hidden="true" />
@@ -610,12 +637,12 @@ export function LoginView() {
                   </span>
                 )}
                 <span>
-                  {loadingGoogle ? 'جاري التحقق من الحساب...' : 'المتابعة بحساب Google'}
+                  {loadingGoogle ? t.login.verifyingGoogle : t.login.continueGoogle}
                 </span>
               </button>
 
               <p className="mt-4 text-center text-xs leading-relaxed text-[#6E7E79]">
-                سيتم توجيهك تلقائياً إلى لوحة فرعك بعد التحقق.
+                {t.login.googleHint}
               </p>
             </div>
           )}
@@ -628,7 +655,7 @@ export function LoginView() {
                   htmlFor="rosa-login-email"
                   className="block text-sm font-bold text-[#0B3F3A]"
                 >
-                  اسم المستخدم أو البريد الإلكتروني
+                  {t.login.identifierLabel}
                 </label>
                 <input
                   id="rosa-login-email"
@@ -648,8 +675,8 @@ export function LoginView() {
                   }}
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'rosa-email-error' : undefined}
-                  placeholder="sara_agami"
-                  className={`mt-2 min-h-[48px] w-full rounded-lg border bg-[#FAFBF5] px-4 text-start text-sm text-[#0B3F3A] placeholder:text-[#8A9793] transition-colors duration-150 focus:bg-white focus:outline-none disabled:opacity-60 ${
+                  placeholder={t.login.identifierPlaceholder}
+                  className={`rosa-leaf-sm mt-2 min-h-[48px] w-full border bg-[#F8F9F4] px-4 text-start text-sm text-[#0B3F3A] placeholder:text-[#8A9793] transition-colors duration-150 focus:bg-white focus:outline-none disabled:opacity-60 ${
                     fieldErrors.email
                       ? 'border-[#B42318] focus:border-[#B42318]'
                       : 'border-[#C3CCC0] focus:border-[#0B3F3A]'
@@ -668,7 +695,7 @@ export function LoginView() {
                     htmlFor="rosa-login-password"
                     className="block text-sm font-bold text-[#0B3F3A]"
                   >
-                    كلمة المرور
+                    {t.login.passwordLabel}
                   </label>
                   <button
                     type="button"
@@ -676,7 +703,7 @@ export function LoginView() {
                     disabled={sendingReset || submittingPassword}
                     className="inline-flex min-h-[44px] items-center px-1 text-xs font-bold text-[#0B3F3A] underline decoration-[#B8CD34] decoration-2 underline-offset-4 transition-opacity duration-150 hover:opacity-75 disabled:opacity-50 cursor-pointer"
                   >
-                    {sendingReset ? 'جاري الإرسال...' : 'نسيت كلمة السر'}
+                    {sendingReset ? t.login.sendingReset : t.login.forgotPassword}
                   </button>
                 </div>
                 <div className="relative mt-0.5">
@@ -705,7 +732,7 @@ export function LoginView() {
                     aria-invalid={Boolean(fieldErrors.password)}
                     aria-describedby={fieldErrors.password ? 'rosa-password-error' : undefined}
                     placeholder="••••••••"
-                    className={`min-h-[48px] w-full rounded-lg border bg-[#FAFBF5] ps-4 pe-12 text-start text-sm text-[#0B3F3A] placeholder:text-[#8A9793] transition-colors duration-150 focus:bg-white focus:outline-none disabled:opacity-60 ${
+                    className={`rosa-leaf-sm min-h-[48px] w-full border bg-[#F8F9F4] ps-4 pe-12 text-start text-sm text-[#0B3F3A] placeholder:text-[#8A9793] transition-colors duration-150 focus:bg-white focus:outline-none disabled:opacity-60 ${
                       fieldErrors.password
                         ? 'border-[#B42318] focus:border-[#B42318]'
                         : 'border-[#C3CCC0] focus:border-[#0B3F3A]'
@@ -714,8 +741,8 @@ export function LoginView() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute end-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#4E615C] transition-colors duration-150 hover:bg-[#0B3F3A]/5 hover:text-[#0B3F3A] cursor-pointer"
-                    aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                    className="rosa-leaf-sm absolute end-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-[#4E615C] transition-colors duration-150 hover:bg-[#0B3F3A]/5 hover:text-[#0B3F3A] cursor-pointer"
+                    aria-label={showPassword ? t.login.hidePassword : t.login.showPassword}
                     aria-pressed={showPassword}
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -728,7 +755,7 @@ export function LoginView() {
                 )}
                 {capsLockOn && (
                   <p className="mt-1.5 text-xs font-bold text-[#0B3F3A]">
-                    مفتاح الأحرف الكبيرة (Caps Lock) مفعّل.
+                    {t.login.capsLockOn}
                   </p>
                 )}
               </div>
@@ -736,17 +763,17 @@ export function LoginView() {
               <button
                 type="submit"
                 disabled={submittingPassword || cooldownLeft > 0}
-                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-lg bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
+                className="rosa-leaf-btn flex min-h-[52px] w-full items-center justify-center gap-2 bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
               >
                 {submittingPassword && (
                   <Loader2 className="h-4 w-4 animate-spin text-[#B8CD34]" aria-hidden="true" />
                 )}
                 <span>
                   {cooldownLeft > 0
-                    ? `انتظر ${cooldownLeft} ثانية`
+                    ? t.login.waitSeconds(cooldownLeft)
                     : submittingPassword
-                      ? 'جاري تسجيل الدخول...'
-                      : 'دخول'}
+                      ? t.login.signingIn
+                      : t.login.signIn}
                 </span>
               </button>
             </form>
@@ -756,7 +783,7 @@ export function LoginView() {
           {!IS_PRODUCTION_UI && (
             <details className="group mt-7 border-t border-[#DCE2D8] pt-5">
               <summary className="flex min-h-[44px] list-none items-center justify-between gap-2 text-xs font-bold text-[#4E615C] transition-colors duration-150 hover:text-[#0B3F3A] cursor-pointer">
-                <span>معاينة الأدوار (بيئة المراجعة فقط)</span>
+                <span>{t.login.devPreviewTitle}</span>
                 <ChevronDown
                   className="h-4 w-4 transition-transform duration-150 group-open:rotate-180"
                   aria-hidden="true"
@@ -764,26 +791,26 @@ export function LoginView() {
               </summary>
               <div className="mt-3 space-y-3">
                 <label className="sr-only" htmlFor="rosa-dev-role">
-                  اختيار الدور للمعاينة
+                  {t.login.devRoleLabel}
                 </label>
                 <select
                   id="rosa-dev-role"
                   value={selectedRole}
                   onChange={(e) => setSelectedRole(e.target.value as Role)}
-                  className="min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none"
+                  className="rosa-leaf-sm min-h-[44px] w-full border border-[#C3CCC0] bg-[#F8F9F4] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none"
                 >
                   {ROLE_LIST.map((role) => (
                     <option key={role.key} value={role.key}>
-                      {role.label}
+                      {roleLabel(role.key)}
                     </option>
                   ))}
                 </select>
                 <button
                   type="button"
                   onClick={() => loginSandbox(selectedRole)}
-                  className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#B8CD34] px-4 text-sm font-bold text-[#0B3F3A] transition-opacity duration-150 hover:opacity-90 cursor-pointer"
+                  className="rosa-leaf-btn flex min-h-[44px] w-full items-center justify-center bg-[#B8CD34] px-4 text-sm font-bold text-[#0B3F3A] transition-opacity duration-150 hover:opacity-90 cursor-pointer"
                 >
-                  <span>الدخول كـ {selectedMeta.label}</span>
+                  <span>{t.login.devEnterAs(roleLabel(selectedMeta.key))}</span>
                 </button>
               </div>
             </details>
@@ -794,7 +821,7 @@ export function LoginView() {
       {/* Quiet minimal footer */}
       <footer className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-4 border-t border-[#DCE2D8] px-6 py-5 sm:flex-row sm:items-center sm:px-10">
         <p className="text-xs text-[#6E7E79]">
-          الدخول مخصص لفريق عمل عيادات روزا المعتمد فقط.
+          {t.login.footer}
         </p>
         <PWAInstallButton compact />
       </footer>

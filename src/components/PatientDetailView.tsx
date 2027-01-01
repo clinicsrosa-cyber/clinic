@@ -28,6 +28,7 @@ import type { ConsentTemplateKey, Severity } from '../types/domain';
 import { SignaturePad } from './SignaturePad';
 import { QuickBookingModal } from './QuickBookingModal';
 import { PatientCardTab } from './PatientCardTab';
+import { PatientWalletTab } from './PatientWalletTab';
 import { PatientPackagesTab } from './PatientPackagesTab';
 import { PatientClinicalTab } from './PatientClinicalTab';
 import { PatientSlimmingPhysioTab } from './PatientSlimmingPhysioTab';
@@ -42,6 +43,7 @@ interface Props {
 type TabKey =
   | 'overview'
   | 'card'
+  | 'wallet'
   | 'packages'
   | 'clinical'
   | 'slimming_physio'
@@ -61,7 +63,7 @@ const CONTRA_CATEGORY_LABEL = {
 };
 
 const SEVERITY_LABEL: Record<Severity, { text: string; color: string }> = {
-  low: { text: 'منخفضة', color: 'text-[#5C6B82]' },
+  low: { text: 'منخفضة', color: 'text-[#4E615C]' },
   medium: { text: 'متوسطة', color: 'text-[#8F492C]' },
   high: { text: 'مرتفعة', color: 'text-[#B42318]' },
 };
@@ -176,12 +178,12 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
   if (!patient) {
     return (
-      <div className="rounded-xl border border-[#E5EAF0] bg-white p-10 text-center">
-        <p className="text-sm text-[#5C6B82]">لم يتم العثور على ملف المريض.</p>
+      <div className="rosa-leaf-card border border-[#E2E7DC] bg-white p-10 text-center">
+        <p className="text-sm text-[#4E615C]">لم يتم العثور على ملف المريض.</p>
         <button
           type="button"
           onClick={onBack}
-          className="mt-4 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer"
+          className="mt-4 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer"
         >
           العودة لقائمة المرضى
         </button>
@@ -208,7 +210,6 @@ export function PatientDetailView({ patientId, onBack }: Props) {
         fullName: bioForm.fullName,
         phone: bioForm.phone,
         secondaryPhone: patient.secondaryPhone,
-        nationalIdLast4: patient.nationalIdLast4,
         gender: patient.gender,
         birthDate: patient.birthDate,
         city: bioForm.city,
@@ -298,7 +299,8 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
   const tabs: { key: TabKey; label: string; restricted?: boolean }[] = [
     { key: 'overview', label: 'البيانات الأساسية' },
-    { key: 'card', label: 'كارت QR' },
+    { key: 'card', label: 'كارت العضوية' },
+    { key: 'wallet', label: 'الرصيد وكشف الحساب' },
     { key: 'packages', label: 'الباقات' },
     { key: 'clinical', label: 'الزيارات والتحاليل', restricted: !canViewMedical },
     { key: 'slimming_physio', label: 'القياسات والأنظمة', restricted: !canViewMedical },
@@ -311,12 +313,12 @@ export function PatientDetailView({ patientId, onBack }: Props) {
   ];
 
   const RestrictedNotice = () => (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-[#E5EAF0] bg-white px-6 py-14 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#F1F4F8] text-[#5C6B82]">
+    <div className="flex flex-col items-center justify-center rosa-leaf-card border border-[#E2E7DC] bg-white px-6 py-14 text-center">
+      <div className="flex h-11 w-11 items-center justify-center rosa-leaf-sm bg-[#F1F4F8] text-[#4E615C]">
         <Lock className="h-5 w-5" />
       </div>
-      <h3 className="mt-4 text-sm font-semibold text-[#22304A]">محتوى طبي محمي</h3>
-      <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#5C6B82]">
+      <h3 className="mt-4 text-sm font-semibold text-[#0B3F3A]">محتوى طبي محمي</h3>
+      <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#4E615C]">
         صلاحية عرض وتعديل التاريخ الطبي والأدوية الحالية والموانع مخصصة لدور الطبيب والأخصائي ومدير
         النظام فقط لحماية خصوصية المرضى.
       </p>
@@ -331,13 +333,13 @@ export function PatientDetailView({ patientId, onBack }: Props) {
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C6B82] hover:text-[#1F7A70] cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4E615C] hover:text-[#0B3F3A] cursor-pointer"
           >
             <ArrowRight className="h-3.5 w-3.5" />
             <span>العودة إلى قائمة المرضى</span>
           </button>
-          <h1 className="mt-2 text-xl font-semibold text-[#22304A]">{patient.fullName}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5C6B82] tabular-nums">
+          <h1 className="mt-2 text-xl font-semibold text-[#0B3F3A]">{patient.fullName}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#4E615C] tabular-nums">
             <span>{patient.fileNo}</span>
             <span aria-hidden="true">·</span>
             <span dir="ltr">{formatEgyptPhoneDisplay(patient.phone)}</span>
@@ -345,6 +347,10 @@ export function PatientDetailView({ patientId, onBack }: Props) {
             <span>{branchName}</span>
             <span aria-hidden="true">·</span>
             <span>{patient.gender === 'female' ? 'أنثى' : 'ذكر'}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-bold text-[#0B3F3A]">
+              الرصيد: {formatEgp(Math.max(0, Math.round(patient.walletBalancePiasters ?? 0)))}
+            </span>
             {patient.status === 'merged' && (
               <>
                 <span aria-hidden="true">·</span>
@@ -359,7 +365,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
             <button
               type="button"
               onClick={() => setWaOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE2D8] bg-white px-4 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-sm border border-[#E2E7DC] bg-white px-4 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] whitespace-nowrap cursor-pointer"
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               <span>واتساب</span>
@@ -369,7 +375,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
             <button
               type="button"
               onClick={() => setBookingOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#0B3F3A] px-4 text-xs font-bold text-white hover:bg-[#082F2B] whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 text-xs font-bold text-white hover:bg-[#082F2B] whitespace-nowrap cursor-pointer"
             >
               <CalendarPlus className="h-4 w-4" />
               <span>حجز موعد</span>
@@ -394,7 +400,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
       )}
 
       {/* Tabs Bar */}
-      <div className="border-b border-[#E5EAF0] overflow-x-auto">
+      <div className="border-b border-[#E2E7DC] overflow-x-auto">
         <nav className="flex gap-1 min-w-max" aria-label="تبويبات ملف المريض">
           {tabs.map((t) => {
             const active = tab === t.key;
@@ -405,8 +411,8 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 onClick={() => setTab(t.key)}
                 className={`relative flex items-center gap-1.5 whitespace-nowrap px-4 py-3 text-xs font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'text-[#1F7A70] border-b-2 border-[#1F7A70]'
-                    : 'text-[#5C6B82] hover:text-[#22304A] border-b-2 border-transparent'
+                    ? 'text-[#0B3F3A] border-b-2 border-[#0B3F3A]'
+                    : 'text-[#4E615C] hover:text-[#0B3F3A] border-b-2 border-transparent'
                 }`}
               >
                 {t.restricted && <Lock className="h-3 w-3 text-[#8896AA]" />}
@@ -419,9 +425,9 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
       {/* Tab 1: Overview */}
       {tab === 'overview' && (
-        <div className="rounded-xl border border-[#E5EAF0] bg-white p-6">
+        <div className="rosa-leaf-card border border-[#E2E7DC] bg-white p-6">
           <div className="flex items-center justify-between border-b border-[#EDF1F5] pb-4">
-            <h2 className="text-sm font-semibold text-[#22304A]">البيانات الشخصية والتواصل</h2>
+            <h2 className="text-sm font-semibold text-[#0B3F3A]">البيانات الشخصية والتواصل</h2>
             <button
               type="button"
               onClick={() => {
@@ -437,7 +443,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 });
                 setEditingBio(!editingBio);
               }}
-              className="text-xs font-medium text-[#1F7A70] hover:underline cursor-pointer"
+              className="text-xs font-medium text-[#0B3F3A] hover:underline cursor-pointer"
             >
               {editingBio ? 'إلغاء' : 'تعديل'}
             </button>
@@ -446,109 +452,105 @@ export function PatientDetailView({ patientId, onBack }: Props) {
           {!editingBio ? (
             <dl className="mt-5 grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <dt className="text-xs text-[#5C6B82]">الاسم الكامل</dt>
-                <dd className="mt-1 font-medium text-[#22304A]">{patient.fullName}</dd>
+                <dt className="text-xs text-[#4E615C]">الاسم الكامل</dt>
+                <dd className="mt-1 font-medium text-[#0B3F3A]">{patient.fullName}</dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6B82]">رقم الموبايل</dt>
-                <dd className="mt-1 font-medium text-[#22304A] tabular-nums" dir="ltr">
+                <dt className="text-xs text-[#4E615C]">رقم الموبايل</dt>
+                <dd className="mt-1 font-medium text-[#0B3F3A] tabular-nums" dir="ltr">
                   {formatEgyptPhoneDisplay(patient.phone)}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6B82]">تاريخ الميلاد</dt>
-                <dd className="mt-1 text-[#22304A] tabular-nums">
+                <dt className="text-xs text-[#4E615C]">تاريخ الميلاد</dt>
+                <dd className="mt-1 text-[#0B3F3A] tabular-nums">
                   {patient.birthDate ? formatArabicDate(patient.birthDate) : '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6B82]">آخر 4 أرقام من الرقم القومي</dt>
-                <dd className="mt-1 text-[#22304A] tabular-nums">{patient.nationalIdLast4 || '—'}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-[#5C6B82]">المدينة / المصدر</dt>
-                <dd className="mt-1 text-[#22304A]">
+                <dt className="text-xs text-[#4E615C]">المدينة / المصدر</dt>
+                <dd className="mt-1 text-[#0B3F3A]">
                   {patient.city || '—'} · {patient.source || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6B82]">جهة اتصال الطوارئ</dt>
-                <dd className="mt-1 text-[#22304A]">
+                <dt className="text-xs text-[#4E615C]">جهة اتصال الطوارئ</dt>
+                <dd className="mt-1 text-[#0B3F3A]">
                   {patient.emergencyName || '—'}
                   {patient.emergencyPhone && (
-                    <span className="mr-1 text-xs text-[#5C6B82] tabular-nums" dir="ltr">
+                    <span className="mr-1 text-xs text-[#4E615C] tabular-nums" dir="ltr">
                       ({patient.emergencyPhone})
                     </span>
                   )}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6B82]">العرض الذي جاء منه</dt>
+                <dt className="text-xs text-[#4E615C]">العرض الذي جاء منه</dt>
                 <dd className="mt-1 font-medium text-[#0B3F3A]">
                   {patient.offerName || 'بدون عرض محدد'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[#5C6B82]">موافقة رسائل واتساب</dt>
+                <dt className="text-xs text-[#4E615C]">موافقة رسائل واتساب</dt>
                 <dd className="mt-1 font-medium text-[#0B3F3A]">
                   {patient.whatsappConsent ? 'موافق' : 'غير موافق'}
                 </dd>
               </div>
               <div className="sm:col-span-2 lg:col-span-3">
-                <dt className="text-xs text-[#5C6B82]">ملاحظات إدارية</dt>
-                <dd className="mt-1 text-[#22304A]">{patient.notes || 'لا توجد ملاحظات.'}</dd>
+                <dt className="text-xs text-[#4E615C]">ملاحظات إدارية</dt>
+                <dd className="mt-1 text-[#0B3F3A]">{patient.notes || 'لا توجد ملاحظات.'}</dd>
               </div>
             </dl>
           ) : (
             <form onSubmit={handleSaveBio} className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">الاسم الكامل</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">الاسم الكامل</label>
                 <input
                   value={bioForm.fullName}
                   onChange={(e) => setBioForm({ ...bioForm, fullName: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">رقم الموبايل</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">رقم الموبايل</label>
                 <input
                   dir="ltr"
                   value={bioForm.phone}
                   onChange={(e) => setBioForm({ ...bioForm, phone: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">المدينة</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">المدينة</label>
                 <input
                   value={bioForm.city}
                   onChange={(e) => setBioForm({ ...bioForm, city: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">اسم جهة الطوارئ</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">اسم جهة الطوارئ</label>
                 <input
                   value={bioForm.emergencyName}
                   onChange={(e) => setBioForm({ ...bioForm, emergencyName: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">رقم الطوارئ</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">رقم الطوارئ</label>
                 <input
                   dir="ltr"
                   value={bioForm.emergencyPhone}
                   onChange={(e) => setBioForm({ ...bioForm, emergencyPhone: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">العرض الذي جاء منه</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">العرض الذي جاء منه</label>
                 <select
                   value={bioForm.offerId}
                   onChange={(e) => setBioForm({ ...bioForm, offerId: e.target.value })}
-                  className="mt-1 h-11 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="mt-1 h-11 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   <option value="">بدون عرض محدد</option>
                   {packageTemplates.map((t) => (
@@ -559,7 +561,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                   ))}
                 </select>
               </div>
-              <label className="flex min-h-[44px] items-center gap-2 self-end rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] px-3 text-xs font-semibold text-[#0B3F3A] cursor-pointer">
+              <label className="flex min-h-[44px] items-center gap-2 self-end rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] px-3 text-xs font-semibold text-[#0B3F3A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={bioForm.whatsappConsent}
@@ -569,18 +571,18 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 <span>موافقة رسائل واتساب الإدارية</span>
               </label>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#22304A]">ملاحظات</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">ملاحظات</label>
                 <textarea
                   rows={2}
                   value={bioForm.notes}
                   onChange={(e) => setBioForm({ ...bioForm, notes: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                  className="mt-1 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
                 />
               </div>
               <div className="sm:col-span-2 flex justify-end gap-2">
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#1F7A70] px-5 py-2 text-sm font-medium text-white hover:bg-[#186259] cursor-pointer"
+                  className="rosa-leaf-btn bg-[#0B3F3A] px-5 py-2 text-sm font-medium text-white hover:bg-[#082F2B] cursor-pointer"
                 >
                   حفظ التعديلات
                 </button>
@@ -592,6 +594,9 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
       {/* Tab: Patient QR Card */}
       {tab === 'card' && <PatientCardTab patient={patient} />}
+
+      {/* Tab: Patient Wallet & Account Statement */}
+      {tab === 'wallet' && <PatientWalletTab patient={patient} />}
 
       {/* Tab: Patient Packages & Sessions */}
       {tab === 'packages' && <PatientPackagesTab patient={patient} />}
@@ -610,16 +615,16 @@ export function PatientDetailView({ patientId, onBack }: Props) {
         (!canViewMedical ? (
           <RestrictedNotice />
         ) : (
-          <form onSubmit={handleSaveHistory} className="rounded-xl border border-[#E5EAF0] bg-white p-6 space-y-5">
+          <form onSubmit={handleSaveHistory} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-[#EDF1F5] pb-3.5">
               <div>
-                <h2 className="text-sm font-semibold text-[#22304A]">الملف والتاريخ الطبي</h2>
-                <p className="mt-0.5 text-xs text-[#5C6B82]">يُحفظ دون حذف نهائي مع تسجيل كل تعديل في سجل العمليات.</p>
+                <h2 className="text-sm font-semibold text-[#0B3F3A]">الملف والتاريخ الطبي</h2>
+                <p className="mt-0.5 text-xs text-[#4E615C]">يُحفظ دون حذف نهائي مع تسجيل كل تعديل في سجل العمليات.</p>
               </div>
               {canEditMedical && (
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] cursor-pointer"
+                  className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#082F2B] cursor-pointer"
                 >
                   حفظ التاريخ الطبي
                 </button>
@@ -628,11 +633,11 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
-                <label className="block text-xs text-[#5C6B82]">فصيلة الدم</label>
+                <label className="block text-xs text-[#4E615C]">فصيلة الدم</label>
                 <select
                   value={historyForm.bloodType}
                   onChange={(e) => setHistoryForm({ ...historyForm, bloodType: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   <option value="">غير محدد</option>
                   {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((b) => (
@@ -643,91 +648,91 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#5C6B82]">الطول (سم)</label>
+                <label className="block text-xs text-[#4E615C]">الطول (سم)</label>
                 <input
                   type="number"
                   value={historyForm.heightCm}
                   onChange={(e) => setHistoryForm({ ...historyForm, heightCm: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#5C6B82]">الوزن الحالي (كجم)</label>
+                <label className="block text-xs text-[#4E615C]">الوزن الحالي (كجم)</label>
                 <input
                   type="number"
                   step="0.1"
                   value={historyForm.currentWeightKg}
                   onChange={(e) => setHistoryForm({ ...historyForm, currentWeightKg: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#5C6B82]">الوزن المستهدف (كجم)</label>
+                <label className="block text-xs text-[#4E615C]">الوزن المستهدف (كجم)</label>
                 <input
                   type="number"
                   step="0.1"
                   value={historyForm.targetWeightKg}
                   onChange={(e) => setHistoryForm({ ...historyForm, targetWeightKg: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">الأمراض المزمنة (افصل بفاصلة)</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">الأمراض المزمنة (افصل بفاصلة)</label>
                 <textarea
                   rows={2}
                   value={historyForm.chronicText}
                   onChange={(e) => setHistoryForm({ ...historyForm, chronicText: e.target.value })}
                   placeholder="مثال: ضغط دم، مقاومة أنسولين"
-                  className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                  className="mt-1 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">الحساسية (أدوية / أطعمة)</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">الحساسية (أدوية / أطعمة)</label>
                 <textarea
                   rows={2}
                   value={historyForm.allergiesText}
                   onChange={(e) => setHistoryForm({ ...historyForm, allergiesText: e.target.value })}
                   placeholder="مثال: البنسلين، اللاكتوز"
-                  className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                  className="mt-1 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">العمليات الجراحية السابقة</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">العمليات الجراحية السابقة</label>
                 <textarea
                   rows={2}
                   value={historyForm.surgeriesText}
                   onChange={(e) => setHistoryForm({ ...historyForm, surgeriesText: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                  className="mt-1 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">التاريخ المرضي العائلي</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">التاريخ المرضي العائلي</label>
                 <textarea
                   rows={2}
                   value={historyForm.familyHistory}
                   onChange={(e) => setHistoryForm({ ...historyForm, familyHistory: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                  className="mt-1 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">الشكوى الرئيسية / الهدف</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">الشكوى الرئيسية / الهدف</label>
                 <textarea
                   rows={2}
                   value={historyForm.chiefComplaint}
                   onChange={(e) => setHistoryForm({ ...historyForm, chiefComplaint: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                  className="mt-1 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">نمط الحياة والنشاط</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">نمط الحياة والنشاط</label>
                 <textarea
                   rows={2}
                   value={historyForm.lifestyleNotes}
                   onChange={(e) => setHistoryForm({ ...historyForm, lifestyleNotes: e.target.value })}
-                  className="mt-1 w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                  className="mt-1 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
                 />
               </div>
             </div>
@@ -741,14 +746,14 @@ export function PatientDetailView({ patientId, onBack }: Props) {
         ) : (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs text-[#5C6B82]">
+              <p className="text-xs text-[#4E615C]">
                 إيقاف الدواء يحفظه في التاريخ الطبي ولا يحذفه نهائياً.
               </p>
               {canEditMedical && (
                 <button
                   type="button"
                   onClick={() => setMedOpen(true)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#082F2B] cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
                   <span>إضافة دواء</span>
@@ -756,20 +761,20 @@ export function PatientDetailView({ patientId, onBack }: Props) {
               )}
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-[#E5EAF0] bg-white">
+            <div className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
               <div className="divide-y divide-[#EDF1F5]">
                 {(profile?.medications || []).map((m) => (
                   <div key={m.id} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className={`text-sm font-semibold ${m.isActive ? 'text-[#22304A]' : 'text-[#8896AA] line-through'}`}>
+                        <span className={`text-sm font-semibold ${m.isActive ? 'text-[#0B3F3A]' : 'text-[#8896AA] line-through'}`}>
                           {m.name}
                         </span>
-                        <span className={`text-xs ${m.isActive ? 'text-[#1F7A70]' : 'text-[#8896AA]'}`}>
+                        <span className={`text-xs ${m.isActive ? 'text-[#0B3F3A]' : 'text-[#8896AA]'}`}>
                           {m.isActive ? 'حالي' : 'موقوف'}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-xs text-[#5C6B82]">
+                      <div className="mt-0.5 text-xs text-[#4E615C]">
                         {m.dose} · {m.frequency}
                         {m.startDate && ` · بدء ${formatArabicDate(m.startDate)}`}
                         {m.prescribedBy && ` · ${m.prescribedBy}`}
@@ -804,14 +809,14 @@ export function PatientDetailView({ patientId, onBack }: Props) {
         ) : (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs text-[#5C6B82]">
+              <p className="text-xs text-[#4E615C]">
                 الموانع النشطة تُظهر تنبيهاً تلقائياً في التقويم وأثناء الحجز.
               </p>
               {canEditMedical && (
                 <button
                   type="button"
                   onClick={() => setContraOpen(true)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#082F2B] cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
                   <span>إضافة مانع طبي</span>
@@ -819,13 +824,13 @@ export function PatientDetailView({ patientId, onBack }: Props) {
               )}
             </div>
 
-            <div className="overflow-hidden rounded-xl border border-[#E5EAF0] bg-white">
+            <div className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
               <div className="divide-y divide-[#EDF1F5]">
                 {(profile?.contraindications || []).map((c) => (
                   <div key={c.id} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
                     <div>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-medium text-[#5C6B82]">
+                        <span className="font-medium text-[#4E615C]">
                           {CONTRA_CATEGORY_LABEL[c.category]}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -837,8 +842,8 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                           {c.isActive ? 'نشط' : 'مؤرشف'}
                         </span>
                       </div>
-                      <div className="mt-1 text-sm font-semibold text-[#22304A]">{c.title}</div>
-                      <p className="mt-1 text-xs text-[#5C6B82]">{c.reason}</p>
+                      <div className="mt-1 text-sm font-semibold text-[#0B3F3A]">{c.title}</div>
+                      <p className="mt-1 text-xs text-[#4E615C]">{c.reason}</p>
                       {c.affectedServices && (
                         <p className="mt-1 text-[11px] text-[#8896AA]">
                           الخدمات المتأثرة: {c.affectedServices}
@@ -849,7 +854,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                       <button
                         type="button"
                         onClick={() => toggleContraindication(patient.id, c.id, !c.isActive)}
-                        className="text-xs font-medium text-[#1F7A70] hover:underline whitespace-nowrap cursor-pointer"
+                        className="text-xs font-medium text-[#0B3F3A] hover:underline whitespace-nowrap cursor-pointer"
                       >
                         {c.isActive ? 'أرشفة المانع' : 'إعادة تفعيل'}
                       </button>
@@ -870,7 +875,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
       {tab === 'consents' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-[#5C6B82]">
+            <p className="text-xs text-[#4E615C]">
               الإقرارات الموقعة محمية ببصمة SHA-256 ولا تُحذف نهائياً من السجل.
             </p>
             {canSignConsents && (
@@ -881,7 +886,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                   setConsentError('');
                   setConsentOpen(true);
                 }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#082F2B] cursor-pointer"
               >
                 <FileSignature className="h-4 w-4" />
                 <span>توقيع إقرار جديد</span>
@@ -891,14 +896,14 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {patientConsents.map((c) => (
-              <article key={c.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5">
+              <article key={c.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-[#1F7A70]">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-[#0B3F3A]">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       <span>{c.status === 'signed' ? 'موقّع وموثّق' : 'مسحوب (محتفظ بالأصل)'}</span>
                     </div>
-                    <h3 className="mt-1 text-sm font-semibold text-[#22304A]">{c.title}</h3>
+                    <h3 className="mt-1 text-sm font-semibold text-[#0B3F3A]">{c.title}</h3>
                   </div>
                   {session && (session.role === 'system_admin' || session.role === 'branch_manager') && c.status === 'signed' && (
                     <button
@@ -911,12 +916,12 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                   )}
                 </div>
 
-                <p className="mt-2.5 text-xs leading-relaxed text-[#5C6B82] line-clamp-3">
+                <p className="mt-2.5 text-xs leading-relaxed text-[#4E615C] line-clamp-3">
                   {c.bodyText}
                 </p>
 
                 {c.signatureDataUrl ? (
-                  <div className="mt-3 rounded-lg border border-[#EDF1F5] bg-[#FAFBFC] p-2">
+                  <div className="mt-3 rosa-leaf-sm border border-[#EDF1F5] bg-[#F8F9F4] p-2">
                     <img
                       src={c.signatureDataUrl}
                       alt={`توقيع ${c.signerName}`}
@@ -924,12 +929,12 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                     />
                   </div>
                 ) : (
-                  <div className="mt-3 rounded-lg border border-[#EDF1F5] bg-[#FAFBFC] px-3 py-2 text-[11px] text-[#5C6B82]">
+                  <div className="mt-3 rosa-leaf-sm border border-[#EDF1F5] bg-[#F8F9F4] px-3 py-2 text-[11px] text-[#4E615C]">
                     توقيع إلكتروني موثق بالبصمة الرقمية
                   </div>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F5] pt-3 text-[11px] text-[#5C6B82] tabular-nums">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F5] pt-3 text-[11px] text-[#4E615C] tabular-nums">
                   <span>الموقّع: {c.signerName}</span>
                   <span>{formatArabicDateTime(c.signedAt)}</span>
                 </div>
@@ -939,7 +944,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
               </article>
             ))}
             {patientConsents.length === 0 && (
-              <div className="md:col-span-2 rounded-xl border border-[#E5EAF0] bg-white px-5 py-10 text-center text-sm text-[#8896AA]">
+              <div className="md:col-span-2 rosa-leaf-card border border-[#E2E7DC] bg-white px-5 py-10 text-center text-sm text-[#8896AA]">
                 لا توجد إقرارات موقعة لهذا المريض حتى الآن.
               </div>
             )}
@@ -950,18 +955,18 @@ export function PatientDetailView({ patientId, onBack }: Props) {
       {/* Tab 6: Appointments & Audit */}
       {tab === 'activity' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="rounded-xl border border-[#E5EAF0] bg-white p-5">
-            <h2 className="text-sm font-semibold text-[#22304A]">المواعيد المرتبطة</h2>
+          <div className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5">
+            <h2 className="text-sm font-semibold text-[#0B3F3A]">المواعيد المرتبطة</h2>
             <div className="mt-3 divide-y divide-[#EDF1F5]">
               {patientAppointments.map((a) => (
                 <div key={a.id} className="flex items-center justify-between gap-3 py-3 text-xs">
                   <div>
-                    <div className="font-medium text-[#22304A]">{a.serviceName}</div>
-                    <div className="mt-0.5 text-[#5C6B82] tabular-nums">
+                    <div className="font-medium text-[#0B3F3A]">{a.serviceName}</div>
+                    <div className="mt-0.5 text-[#4E615C] tabular-nums">
                       {a.date} · {a.startTime} · {a.staffName}
                     </div>
                   </div>
-                  <div className="font-medium text-[#22304A] tabular-nums">
+                  <div className="font-medium text-[#0B3F3A] tabular-nums">
                     {formatEgp(a.pricePiasters)}
                   </div>
                 </div>
@@ -972,12 +977,12 @@ export function PatientDetailView({ patientId, onBack }: Props) {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#E5EAF0] bg-white p-5">
-            <h2 className="text-sm font-semibold text-[#22304A]">سجل تعديلات الملف</h2>
+          <div className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5">
+            <h2 className="text-sm font-semibold text-[#0B3F3A]">سجل تعديلات الملف</h2>
             <div className="mt-3 divide-y divide-[#EDF1F5]">
               {patientAudit.map((l) => (
                 <div key={l.id} className="py-3 text-xs">
-                  <div className="text-[#22304A]">{l.summary}</div>
+                  <div className="text-[#0B3F3A]">{l.summary}</div>
                   <div className="mt-0.5 text-[#8896AA] tabular-nums">
                     {l.actorName} · {formatArabicDateTime(l.createdAt)}
                   </div>
@@ -993,12 +998,12 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
       {/* Modal: Add Medication */}
       {medOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">إضافة دواء حالي</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">إضافة دواء حالي</h3>
               <button type="button" onClick={() => setMedOpen(false)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleAddMed} className="mt-4 space-y-3">
@@ -1006,34 +1011,34 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 value={medForm.name}
                 onChange={(e) => setMedForm({ ...medForm, name: e.target.value })}
                 placeholder="اسم الدواء (مثال: Concor 5 mg)"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               <div className="grid grid-cols-2 gap-3">
                 <input
                   value={medForm.dose}
                   onChange={(e) => setMedForm({ ...medForm, dose: e.target.value })}
                   placeholder="الجرعة"
-                  className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                  className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                 />
                 <input
                   value={medForm.frequency}
                   onChange={(e) => setMedForm({ ...medForm, frequency: e.target.value })}
                   placeholder="مثال: مرة يومياً"
-                  className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                  className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                 />
               </div>
               <input
                 value={medForm.notes}
                 onChange={(e) => setMedForm({ ...medForm, notes: e.target.value })}
                 placeholder="ملاحظات الطبيب"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {medError && <p className="text-xs text-[#B42318]">{medError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setMedOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setMedOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
                   حفظ الدواء
                 </button>
               </div>
@@ -1044,12 +1049,12 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
       {/* Modal: Add Contraindication */}
       {contraOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تسجيل مانع طبي</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تسجيل مانع طبي</h3>
               <button type="button" onClick={() => setContraOpen(false)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleAddContra} className="mt-4 space-y-3">
@@ -1057,7 +1062,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 <select
                   value={contraForm.category}
                   onChange={(e) => setContraForm({ ...contraForm, category: e.target.value as typeof contraForm.category })}
-                  className="h-10 rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="h-10 rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   <option value="devices">أجهزة ونحت</option>
                   <option value="injections">حقن علاجية</option>
@@ -1068,7 +1073,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 <select
                   value={contraForm.severity}
                   onChange={(e) => setContraForm({ ...contraForm, severity: e.target.value as Severity })}
-                  className="h-10 rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="h-10 rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   <option value="high">خطورة مرتفعة</option>
                   <option value="medium">خطورة متوسطة</option>
@@ -1079,27 +1084,27 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 value={contraForm.title}
                 onChange={(e) => setContraForm({ ...contraForm, title: e.target.value })}
                 placeholder="عنوان المانع (مثال: وجود شريحة معدنية)"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               <textarea
                 rows={2}
                 value={contraForm.reason}
                 onChange={(e) => setContraForm({ ...contraForm, reason: e.target.value })}
                 placeholder="السبب الطبي والاحتياطات المطلوبة"
-                className="w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-sm"
+                className="w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-sm"
               />
               <input
                 value={contraForm.affectedServices}
                 onChange={(e) => setContraForm({ ...contraForm, affectedServices: e.target.value })}
                 placeholder="الخدمات المتأثرة"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {contraError && <p className="text-xs text-[#B42318]">{contraError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setContraOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">
+                <button type="button" onClick={() => setContraOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">
                   إلغاء
                 </button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">
                   حفظ المانع
                 </button>
               </div>
@@ -1110,23 +1115,23 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
       {/* Modal: Sign Consent */}
       {consentOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#22304A]/40 p-0 sm:items-center sm:p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-t-2xl sm:rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[94vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3.5">
-              <h3 className="text-base font-semibold text-[#22304A]">توقيع إقرار إلكتروني</h3>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0B3F3A]/40 p-0 sm:items-center sm:p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm max-h-[94vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3.5">
+              <h3 className="text-base font-semibold text-[#0B3F3A]">توقيع إقرار إلكتروني</h3>
               <button type="button" onClick={() => setConsentOpen(false)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleSignConsent} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">نموذج الإقرار</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">نموذج الإقرار</label>
                 <select
                   value={consentForm.templateKey}
                   onChange={(e) =>
                     setConsentForm({ ...consentForm, templateKey: e.target.value as ConsentTemplateKey })
                   }
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                 >
                   {CONSENT_TEMPLATES.map((tpl) => (
                     <option key={tpl.key} value={tpl.key}>
@@ -1136,21 +1141,21 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                 </select>
               </div>
 
-              <div className="rounded-lg bg-[#FAFBFC] border border-[#EDF1F5] p-3.5 text-xs leading-relaxed text-[#22304A]">
+              <div className="rosa-leaf-sm bg-[#F8F9F4] border border-[#EDF1F5] p-3.5 text-xs leading-relaxed text-[#0B3F3A]">
                 {selectedTemplate.bodyText}
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">اسم الموقّع</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">اسم الموقّع</label>
                   <input
                     value={consentForm.signerName}
                     onChange={(e) => setConsentForm({ ...consentForm, signerName: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">صفة الموقّع</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">صفة الموقّع</label>
                   <select
                     value={consentForm.signerRelation}
                     onChange={(e) =>
@@ -1159,7 +1164,7 @@ export function PatientDetailView({ patientId, onBack }: Props) {
                         signerRelation: e.target.value as 'self' | 'guardian' | 'spouse',
                       })
                     }
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm"
                   >
                     <option value="self">المريض نفسه</option>
                     <option value="guardian">ولي الأمر</option>
@@ -1174,11 +1179,11 @@ export function PatientDetailView({ patientId, onBack }: Props) {
 
               {consentError && <p className="text-xs font-medium text-[#B42318]">{consentError}</p>}
 
-              <div className="flex justify-end gap-2 border-t border-[#E5EAF0] pt-4">
-                <button type="button" onClick={() => setConsentOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-sm cursor-pointer">
+              <div className="flex justify-end gap-2 border-t border-[#E2E7DC] pt-4">
+                <button type="button" onClick={() => setConsentOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-sm cursor-pointer">
                   إلغاء
                 </button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-5 py-2 text-sm font-medium text-white hover:bg-[#186259] cursor-pointer">
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-5 py-2 text-sm font-medium text-white hover:bg-[#082F2B] cursor-pointer">
                   اعتماد وحفظ التوقيع
                 </button>
               </div>

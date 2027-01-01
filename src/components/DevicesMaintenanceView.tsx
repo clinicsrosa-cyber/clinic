@@ -125,8 +125,8 @@ export function DevicesMaintenanceView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#22304A]">سجل الأجهزة والصيانة الدورية</h1>
-          <p className="mt-0.5 text-xs text-[#5C6B82]">
+          <h1 className="text-xl font-bold text-[#0B3F3A]">سجل الأجهزة والصيانة الدورية</h1>
+          <p className="mt-0.5 text-xs text-[#4E615C]">
             {activeBranchName} · متابعة حالة الأجهزة والضمان والمعايرة وأوامر الصيانة.
           </p>
         </div>
@@ -135,7 +135,7 @@ export function DevicesMaintenanceView() {
             <button
               type="button"
               onClick={() => setDevModal(true)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#E5EAF0] bg-white px-3 text-xs font-medium text-[#22304A] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-xs font-medium text-[#0B3F3A] cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               جهاز جديد
@@ -146,7 +146,7 @@ export function DevicesMaintenanceView() {
                 setMntForm((f) => ({ ...f, deviceId: branchDevices[0]?.id || '' }));
                 setMntModal(true);
               }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 text-xs font-medium text-white cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3.5 text-xs font-medium text-white cursor-pointer"
             >
               <Wrench className="h-3.5 w-3.5" />
               جدولة صيانة
@@ -161,16 +161,16 @@ export function DevicesMaintenanceView() {
           const overdueMaint =
             d.nextMaintenanceDate && d.nextMaintenanceDate < today && d.status !== 'maintenance';
           return (
-            <div key={d.id} className="rounded-xl border border-[#E5EAF0] bg-white p-4 space-y-2">
+            <div key={d.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-4 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="font-semibold text-sm text-[#22304A]">{d.name}</div>
+                  <div className="font-semibold text-sm text-[#0B3F3A]">{d.name}</div>
                   <div className="text-[11px] font-mono text-[#8896AA]">{d.serialNo}</div>
                 </div>
                 <span
                   className={`text-[11px] font-semibold ${
                     d.status === 'active'
-                      ? 'text-[#1F7A70]'
+                      ? 'text-[#0B3F3A]'
                       : d.status === 'maintenance'
                         ? 'text-[#8F492C]'
                         : 'text-[#912018]'
@@ -179,7 +179,7 @@ export function DevicesMaintenanceView() {
                   {DEV_STATUS_LABEL[d.status]}
                 </span>
               </div>
-              <div className="text-xs text-[#5C6B82] space-y-1">
+              <div className="text-xs text-[#4E615C] space-y-1">
                 <div>الموقع: {d.roomName || 'غير محدد'}</div>
                 <div className="tabular-nums">نهاية الضمان: {d.warrantyUntil || '—'}</div>
                 <div className={`tabular-nums ${overdueMaint ? 'font-semibold text-[#912018]' : ''}`}>
@@ -190,7 +190,7 @@ export function DevicesMaintenanceView() {
           );
         })}
         {branchDevices.length === 0 && (
-          <div className="rounded-xl border border-[#E5EAF0] bg-white p-6 text-center text-xs text-[#8896AA] md:col-span-2 lg:col-span-3">
+          <div className="rosa-leaf-card border border-[#E2E7DC] bg-white p-6 text-center text-xs text-[#8896AA] md:col-span-2 lg:col-span-3">
             لا توجد أجهزة مسجلة في هذا الفرع.
           </div>
         )}
@@ -199,10 +199,10 @@ export function DevicesMaintenanceView() {
       {/* Maintenance Records */}
       {canManage && (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-[#22304A]">أوامر الصيانة والمعايرة</h2>
-          <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+          <h2 className="text-sm font-semibold text-[#0B3F3A]">أوامر الصيانة والمعايرة</h2>
+          <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
             <table className="w-full text-right text-xs">
-              <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+              <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                 <tr>
                   <th className="px-4 py-3 font-medium">الجهاز</th>
                   <th className="px-4 py-3 font-medium">النوع</th>
@@ -215,16 +215,16 @@ export function DevicesMaintenanceView() {
               </thead>
               <tbody className="divide-y divide-[#EDF1F5]">
                 {branchMaint.map((m) => (
-                  <tr key={m.id} className="hover:bg-[#FAFBFC]">
-                    <td className="px-4 py-3 font-medium text-[#22304A]">
+                  <tr key={m.id} className="hover:bg-[#F8F9F4]">
+                    <td className="px-4 py-3 font-medium text-[#0B3F3A]">
                       <div>{m.deviceName}</div>
                       <div className="text-[11px] font-normal text-[#8896AA]">{m.issueDescription}</div>
                     </td>
-                    <td className="px-4 py-3 text-[#5C6B82]">{MNT_TYPE_LABEL[m.maintenanceType]}</td>
-                    <td className="px-4 py-3 text-[#5C6B82] tabular-nums">{m.scheduledDate}</td>
-                    <td className="px-4 py-3 text-[#5C6B82]">{m.vendorName}</td>
-                    <td className="px-4 py-3 font-semibold text-[#22304A] tabular-nums">{formatEgp(m.costPiasters)}</td>
-                    <td className="px-4 py-3 text-[#5C6B82]">
+                    <td className="px-4 py-3 text-[#4E615C]">{MNT_TYPE_LABEL[m.maintenanceType]}</td>
+                    <td className="px-4 py-3 text-[#4E615C] tabular-nums">{m.scheduledDate}</td>
+                    <td className="px-4 py-3 text-[#4E615C]">{m.vendorName}</td>
+                    <td className="px-4 py-3 font-semibold text-[#0B3F3A] tabular-nums">{formatEgp(m.costPiasters)}</td>
+                    <td className="px-4 py-3 text-[#4E615C]">
                       {m.status === 'completed'
                         ? 'مكتملة'
                         : m.status === 'in_progress'
@@ -248,7 +248,7 @@ export function DevicesMaintenanceView() {
                           <button
                             type="button"
                             onClick={() => void updateMaintenanceStatus(m.id, 'completed', 'تم الإنجاز واختبار الجهاز بنجاح.')}
-                            className="font-medium text-[#1F7A70] hover:underline cursor-pointer"
+                            className="font-medium text-[#0B3F3A] hover:underline cursor-pointer"
                           >
                             إكمال
                           </button>
@@ -271,10 +271,10 @@ export function DevicesMaintenanceView() {
       )}
 
       {devModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/45 p-4 backdrop-blur-[2px]" onClick={() => setDevModal(false)}>
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/45 p-4 backdrop-blur-[2px]" onClick={() => setDevModal(false)}>
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-5 shadow-sm" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#22304A]">إضافة جهاز جديد</h3>
+              <h3 className="text-sm font-bold text-[#0B3F3A]">إضافة جهاز جديد</h3>
               <button type="button" onClick={() => setDevModal(false)} className="text-[#8896AA] cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <form onSubmit={submitDevice} className="space-y-3 text-xs">
@@ -294,25 +294,25 @@ export function DevicesMaintenanceView() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1">
-                  <span className="text-[#5C6B82]">نهاية الضمان</span>
+                  <span className="text-[#4E615C]">نهاية الضمان</span>
                   <input type="date" value={devForm.warrantyUntil} onChange={(e) => setDevForm({ ...devForm, warrantyUntil: e.target.value })} className={inputCls} />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[#5C6B82]">الصيانة القادمة</span>
+                  <span className="text-[#4E615C]">الصيانة القادمة</span>
                   <input type="date" value={devForm.nextMaintenanceDate} onChange={(e) => setDevForm({ ...devForm, nextMaintenanceDate: e.target.value })} className={inputCls} />
                 </label>
               </div>
-              <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">حفظ الجهاز</button>
+              <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">حفظ الجهاز</button>
             </form>
           </div>
         </div>
       )}
 
       {mntModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/45 p-4 backdrop-blur-[2px]" onClick={() => setMntModal(false)}>
-          <div className="w-full max-w-md rounded-xl border border-[#E5EAF0] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/45 p-4 backdrop-blur-[2px]" onClick={() => setMntModal(false)}>
+          <div className="w-full max-w-md rosa-leaf-card border border-[#E2E7DC] bg-white p-5 shadow-sm" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#22304A]">جدولة أمر صيانة</h3>
+              <h3 className="text-sm font-bold text-[#0B3F3A]">جدولة أمر صيانة</h3>
               <button type="button" onClick={() => setMntModal(false)} className="text-[#8896AA] cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
             <form onSubmit={submitMaint} className="space-y-3 text-xs">
@@ -332,7 +332,7 @@ export function DevicesMaintenanceView() {
                 <input type="number" step="0.01" min={0} placeholder="التكلفة (ج.م)" value={mntForm.costEgp} onChange={(e) => setMntForm({ ...mntForm, costEgp: e.target.value })} className={inputCls} />
               </div>
               <input required placeholder="وصف العطل أو الفحص المطلوب" value={mntForm.issueDescription} onChange={(e) => setMntForm({ ...mntForm, issueDescription: e.target.value })} className={inputCls} />
-              <button type="submit" className="w-full rounded-lg bg-[#1F7A70] py-2.5 font-medium text-white cursor-pointer">حفظ أمر الصيانة</button>
+              <button type="submit" className="w-full rosa-leaf-btn bg-[#0B3F3A] py-2.5 font-medium text-white cursor-pointer">حفظ أمر الصيانة</button>
             </form>
           </div>
         </div>
@@ -342,4 +342,4 @@ export function DevicesMaintenanceView() {
 }
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-[#E5EAF0] bg-white px-3 text-xs text-[#22304A] focus:border-[#1F7A70] focus:outline-none';
+  'min-h-[44px] w-full rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-xs text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none';

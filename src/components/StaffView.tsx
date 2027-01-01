@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Loader2, Plus, X } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useItqan } from '../context/ItqanContext';
 import { getRoleMeta, ROLE_LIST } from '../lib/rbac';
 import { createStaffAccountSchema, staffInputSchema } from '../lib/validation';
@@ -15,6 +16,7 @@ export function StaffView() {
     createStaffAccount,
     toggleStaffActive,
   } = useItqan();
+  const { t, roleLabel } = useI18n();
   const canManage = session ? getRoleMeta(session.role).canManageStaff : false;
   const isSysAdmin = session?.role === 'system_admin';
   const isBranchManager = session?.role === 'branch_manager';
@@ -135,7 +137,7 @@ export function StaffView() {
     setError('');
     const parsed = createStaffAccountSchema.safeParse(createForm);
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message || 'راجع بيانات حساب الموظف.');
+      setError(parsed.error.issues[0]?.message || t.staff.errReview);
       return;
     }
 
@@ -152,7 +154,7 @@ export function StaffView() {
         licenseNo: parsed.data.licenseNo,
       });
       if (!result.ok) {
-        setError(result.errorMessage || 'تعذر إنشاء الحساب.');
+        setError(result.errorMessage || t.staff.errCreate);
         return;
       }
       setCreateForm((prev) => ({ ...prev, tempPassword: '' }));
@@ -172,7 +174,7 @@ export function StaffView() {
       branchIds: [editForm.branchId],
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message || 'راجع بيانات الموظف.');
+      setError(parsed.error.issues[0]?.message || t.staff.errReview);
       return;
     }
 
@@ -201,7 +203,7 @@ export function StaffView() {
       );
       setModalOpen(false);
     } catch {
-      setError('تعذر حفظ تعديلات الموظف. تحقق من الصلاحيات.');
+      setError(t.staff.errEdit);
     } finally {
       setSubmitting(false);
     }
@@ -220,27 +222,25 @@ export function StaffView() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#0B3F3A]">الموظفون</h1>
+          <h1 className="text-2xl font-bold text-[#0B3F3A]">{t.staff.title}</h1>
           <p className="mt-1 text-sm text-[#4E615C]">
-            {filteredStaff.length} موظف
-            {isBranchManager ? ' في فرعك' : ''}
-            {' — '}يُنشأ الحساب باسم مستخدم وكلمة سر مؤقتة تتغير عند أول دخول.
+            {t.staff.subtitle(filteredStaff.length, isBranchManager)}
           </p>
         </div>
         {canManage && (
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors hover:bg-[#082F2B] whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-5 text-sm font-bold text-white transition-colors hover:bg-[#082F2B] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="h-4 w-4 text-[#B8CD34]" aria-hidden="true" />
-            <span>إنشاء حساب موظف</span>
+            <span>{t.staff.createBtn}</span>
           </button>
         )}
       </div>
 
       {/* Role Filter */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-[#DCE2D8] pb-2">
+      <div className="flex flex-wrap items-center gap-1 border-b border-[#E2E7DC] pb-2">
         <button
           type="button"
           onClick={() => setRoleFilter('all')}
@@ -250,7 +250,7 @@ export function StaffView() {
               : 'border-transparent text-[#6E7E79] hover:text-[#0B3F3A]'
           }`}
         >
-          الكل
+          {t.common.all}
         </button>
         {ROLE_LIST.map((r) => (
           <button
@@ -263,37 +263,36 @@ export function StaffView() {
                 : 'border-transparent text-[#6E7E79] hover:text-[#0B3F3A]'
             }`}
           >
-            {r.label}
+            {roleLabel(r.key)}
           </button>
         ))}
       </div>
 
       {/* Staff Table */}
-      <div className="overflow-hidden rounded-xl border border-[#DCE2D8] bg-white">
+      <div className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] border-collapse text-sm">
             <thead>
-              <tr className="border-b border-[#DCE2D8] bg-[#FAFBF5] text-right text-xs font-bold text-[#4E615C]">
-                <th className="px-4 py-3.5">الموظف</th>
-                <th className="px-4 py-3.5">اسم الدخول</th>
-                <th className="px-4 py-3.5">الدور</th>
-                <th className="px-4 py-3.5">الفرع</th>
-                <th className="px-4 py-3.5">الحالة</th>
-                {canManage && <th className="px-4 py-3.5 text-left">إجراءات</th>}
+              <tr className="border-b border-[#E2E7DC] bg-[#F8F9F4] text-start text-xs font-bold text-[#4E615C]">
+                <th className="px-4 py-3.5 text-start">{t.staff.colEmployee}</th>
+                <th className="px-4 py-3.5 text-start">{t.staff.colUsername}</th>
+                <th className="px-4 py-3.5 text-start">{t.staff.colRole}</th>
+                <th className="px-4 py-3.5 text-start">{t.staff.colBranch}</th>
+                <th className="px-4 py-3.5 text-start">{t.staff.colStatus}</th>
+                {canManage && <th className="px-4 py-3.5 text-end">{t.staff.colActions}</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#DCE2D8]">
+            <tbody className="divide-y divide-[#E2E7DC]">
               {filteredStaff.map((member) => {
-                const roleMeta = getRoleMeta(member.role);
                 const editable = canModifyMember(member);
                 const isSelf = session?.uid === member.id;
                 return (
-                  <tr key={member.id} className="hover:bg-[#FAFBF5] transition-colors">
+                  <tr key={member.id} className="hover:bg-[#F8F9F4] transition-colors">
                     <td className="px-4 py-3.5">
                       <div className="font-bold text-[#0B3F3A]">
                         {member.fullName}
                         {isSelf && (
-                          <span className="ms-2 text-xs font-normal text-[#4E615C]">(أنت)</span>
+                          <span className="ms-2 text-xs font-normal text-[#4E615C]">({t.common.you})</span>
                         )}
                       </div>
                       {member.specialty && (
@@ -306,37 +305,37 @@ export function StaffView() {
                       </div>
                       {member.mustChangePassword && member.isActive && (
                         <div className="mt-0.5 text-start font-sans text-[11px] font-bold text-[#6B5A00]">
-                          بانتظار تغيير كلمة السر
+                          {t.staff.pendingPasswordChange}
                         </div>
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-xs font-bold text-[#0B3F3A] whitespace-nowrap">
-                      {roleMeta.label}
+                      {roleLabel(member.role)}
                     </td>
                     <td className="px-4 py-3.5 text-xs text-[#4E615C]">
                       {branchName(member.branchId)}
                     </td>
                     <td className="px-4 py-3.5 text-xs font-bold">
                       <span className={member.isActive ? 'text-[#0B3F3A]' : 'text-[#7D221A]'}>
-                        {member.isActive ? 'نشط' : 'موقوف'}
+                        {member.isActive ? t.common.active : t.common.inactive}
                       </span>
                     </td>
                     {canManage && (
-                      <td className="px-4 py-3.5 text-left">
+                      <td className="px-4 py-3.5 text-end">
                         {editable ? (
                           <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => openEdit(member)}
-                              className="min-h-[44px] rounded-lg border border-[#DCE2D8] bg-white px-3 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] cursor-pointer"
+                              className="min-h-[44px] rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-xs font-bold text-[#0B3F3A] hover:border-[#0B3F3A] cursor-pointer"
                             >
-                              تعديل
+                              {t.common.edit}
                             </button>
                             <button
                               type="button"
                               disabled={togglingId === member.id}
                               onClick={() => void handleToggleActive(member)}
-                              className={`min-h-[44px] rounded-lg border px-3 text-xs font-bold cursor-pointer disabled:opacity-60 ${
+                              className={`min-h-[44px] rosa-leaf-sm border px-3 text-xs font-bold cursor-pointer disabled:opacity-60 ${
                                 member.isActive
                                   ? 'border-[#DFB8B4] bg-[#FCF4F3] text-[#7D221A] hover:border-[#7D221A]'
                                   : 'border-[#B8CD34] bg-[#B8CD34] text-[#0B3F3A] hover:opacity-90'
@@ -345,12 +344,12 @@ export function StaffView() {
                               {togglingId === member.id
                                 ? '...'
                                 : member.isActive
-                                  ? 'إيقاف'
-                                  : 'تفعيل'}
+                                  ? t.staff.deactivate
+                                  : t.staff.activate}
                             </button>
                           </div>
                         ) : (
-                          <span className="text-xs text-[#6E7E79]">محمي</span>
+                          <span className="text-xs text-[#6E7E79]">{t.common.protected}</span>
                         )}
                       </td>
                     )}
@@ -360,7 +359,7 @@ export function StaffView() {
               {filteredStaff.length === 0 && (
                 <tr>
                   <td colSpan={canManage ? 6 : 5} className="px-4 py-10 text-center text-sm text-[#4E615C]">
-                    لا يوجد موظفون مطابقون لهذا التصفية.
+                    {t.staff.empty}
                   </td>
                 </tr>
               )}
@@ -372,14 +371,14 @@ export function StaffView() {
       {/* Create Staff Account Modal */}
       {modalOpen && !editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4">
-          <div className="w-full max-w-lg rounded-xl border border-[#DCE2D8] bg-white p-6 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#DCE2D8] pb-3.5">
-              <h2 className="text-lg font-extrabold text-[#0B3F3A]">إنشاء حساب موظف جديد</h2>
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3.5">
+              <h2 className="text-lg font-bold text-[#0B3F3A]">{t.staff.createModalTitle}</h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-[#4E615C] hover:bg-[#FAFBF5] cursor-pointer"
-                aria-label="إغلاق"
+                className="flex h-11 w-11 items-center justify-center rosa-leaf-sm text-[#4E615C] hover:bg-[#F8F9F4] cursor-pointer"
+                aria-label={t.common.close}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -388,18 +387,18 @@ export function StaffView() {
             <form onSubmit={handleCreateSubmit} className="mt-5 space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-[#0B3F3A]">الاسم الكامل</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.fullName}</label>
                   <input
                     required
                     value={createForm.fullName}
                     onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })}
-                    placeholder="مثال: سارة محمود"
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    placeholder={t.staff.fullNamePlaceholder}
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3.5 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">اسم المستخدم</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.username}</label>
                   <input
                     required
                     dir="ltr"
@@ -414,15 +413,15 @@ export function StaffView() {
                       })
                     }
                     placeholder="sara_agami"
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-start font-mono text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3.5 text-start font-mono text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   />
                   <p className="mt-1 text-[11px] text-[#4E615C]">
-                    حروف إنجليزية صغيرة، أرقام، _ أو - (3 إلى 32 حرفاً).
+                    {t.staff.usernameHint}
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">كلمة السر المؤقتة</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.tempPassword}</label>
                   <div className="relative mt-1.5">
                     <input
                       required
@@ -433,45 +432,45 @@ export function StaffView() {
                       onChange={(e) =>
                         setCreateForm({ ...createForm, tempPassword: e.target.value })
                       }
-                      placeholder="8 أحرف على الأقل"
-                      className="min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] ps-3.5 pe-11 text-start text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                      placeholder={t.staff.tempPasswordPlaceholder}
+                      className="min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] ps-3.5 pe-11 text-start text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowTempPassword((p) => !p)}
-                      className="absolute end-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-[#4E615C] hover:text-[#0B3F3A] cursor-pointer"
-                      aria-label={showTempPassword ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'}
+                      className="absolute end-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rosa-leaf-sm text-[#4E615C] hover:text-[#0B3F3A] cursor-pointer"
+                      aria-label={showTempPassword ? t.forcePassword.hidePassword : t.forcePassword.showPassword}
                     >
                       {showTempPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
                   <p className="mt-1 text-[11px] text-[#4E615C]">
-                    سيُجبر الموظف على تغييرها في أول دخول.
+                    {t.staff.tempPasswordHint}
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">الدور الوظيفي</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.role}</label>
                   <select
                     value={createForm.role}
                     onChange={(e) => setCreateForm({ ...createForm, role: e.target.value as Role })}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   >
                     {allowedCreateRoles.map((r) => (
                       <option key={r.key} value={r.key}>
-                        {r.label}
+                        {roleLabel(r.key)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">الفرع</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.branch}</label>
                   <select
                     value={createForm.branchId}
                     disabled={isBranchManager}
                     onChange={(e) => setCreateForm({ ...createForm, branchId: e.target.value })}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none disabled:opacity-70"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none disabled:opacity-70"
                   >
                     {availableBranches.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -482,48 +481,48 @@ export function StaffView() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">الهاتف (اختياري)</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.phoneOptional}</label>
                   <input
                     dir="ltr"
                     value={createForm.phone}
                     onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
                     placeholder="01000000000"
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-start text-sm tabular-nums text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3.5 text-start text-sm tabular-nums text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">التخصص (اختياري)</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.specialtyOptional}</label>
                   <input
                     value={createForm.specialty}
                     onChange={(e) => setCreateForm({ ...createForm, specialty: e.target.value })}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3.5 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
 
               {error && (
-                <p role="alert" className="rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] px-3.5 py-2.5 text-xs font-bold text-[#7D221A]">
+                <p role="alert" className="rosa-leaf-sm border border-[#DFB8B4] bg-[#FCF4F3] px-3.5 py-2.5 text-xs font-bold text-[#7D221A]">
                   {error}
                 </p>
               )}
 
-              <div className="flex justify-end gap-2 border-t border-[#DCE2D8] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[#E2E7DC] pt-4">
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => setModalOpen(false)}
-                  className="min-h-[44px] rounded-lg border border-[#DCE2D8] bg-white px-4 text-sm font-bold text-[#4E615C] hover:border-[#0B3F3A] cursor-pointer"
+                  className="min-h-[44px] rosa-leaf-sm border border-[#E2E7DC] bg-white px-4 text-sm font-bold text-[#4E615C] hover:border-[#0B3F3A] cursor-pointer"
                 >
-                  إلغاء
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B3F3A] px-5 text-sm font-bold text-white hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-5 text-sm font-bold text-white hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin text-[#B8CD34]" aria-hidden="true" />}
-                  <span>{submitting ? 'جاري الإنشاء...' : 'إنشاء الحساب'}</span>
+                  <span>{submitting ? t.staff.creating : t.staff.createAccountSubmit}</span>
                 </button>
               </div>
             </form>
@@ -534,14 +533,14 @@ export function StaffView() {
       {/* Edit Existing Staff Modal */}
       {modalOpen && editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4">
-          <div className="w-full max-w-lg rounded-xl border border-[#DCE2D8] bg-white p-6 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#DCE2D8] pb-3.5">
-              <h2 className="text-lg font-extrabold text-[#0B3F3A]">تعديل بيانات الموظف</h2>
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3.5">
+              <h2 className="text-lg font-bold text-[#0B3F3A]">{t.staff.editModalTitle}</h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-[#4E615C] hover:bg-[#FAFBF5] cursor-pointer"
-                aria-label="إغلاق"
+                className="flex h-11 w-11 items-center justify-center rosa-leaf-sm text-[#4E615C] hover:bg-[#F8F9F4] cursor-pointer"
+                aria-label={t.common.close}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -549,55 +548,55 @@ export function StaffView() {
             <form onSubmit={handleEditSubmit} className="mt-5 space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-[#0B3F3A]">الاسم الكامل</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.fullName}</label>
                   <input
                     value={editForm.fullName}
                     onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3.5 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-[#0B3F3A]">
-                    {editing.username ? 'اسم المستخدم' : 'البريد الإلكتروني'}
+                    {editing.username ? t.staff.username : t.common.email}
                   </label>
                   <input
                     type="text"
                     dir="ltr"
                     disabled
                     value={editing.username ? editing.username : editForm.email}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#DCE2D8] bg-[#FAFBF5] px-3.5 text-start font-mono text-sm text-[#4E615C] opacity-80"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] px-3.5 text-start font-mono text-sm text-[#4E615C] opacity-80"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">الهاتف</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.common.phone}</label>
                   <input
                     dir="ltr"
                     value={editForm.phone}
                     onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-start text-sm tabular-nums text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3.5 text-start text-sm tabular-nums text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">الدور الوظيفي</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.role}</label>
                   <select
                     value={editForm.role}
                     onChange={(e) => setEditForm({ ...editForm, role: e.target.value as Role })}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   >
                     {(isSysAdmin && !editing.username ? ROLE_LIST : allowedCreateRoles).map((r) => (
                       <option key={r.key} value={r.key}>
-                        {r.label}
+                        {roleLabel(r.key)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#0B3F3A]">الفرع</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.branch}</label>
                   <select
                     value={editForm.branchId}
                     disabled={isBranchManager}
                     onChange={(e) => setEditForm({ ...editForm, branchId: e.target.value })}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none disabled:opacity-70"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none disabled:opacity-70"
                   >
                     {availableBranches.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -607,11 +606,11 @@ export function StaffView() {
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-[#0B3F3A]">التخصص</label>
+                  <label className="block text-xs font-bold text-[#0B3F3A]">{t.staff.specialty}</label>
                   <input
                     value={editForm.specialty}
                     onChange={(e) => setEditForm({ ...editForm, specialty: e.target.value })}
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-[#C3CCC0] bg-[#FAFBF5] px-3.5 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] bg-[#F8F9F4] px-3.5 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -623,31 +622,31 @@ export function StaffView() {
                   onChange={(e) => setEditForm({ ...editForm, isActive: e.target.checked })}
                   className="h-4 w-4 accent-[#0B3F3A]"
                 />
-                <span>الحساب نشط (إلغاء التفعيل يمنع الدخول فوراً)</span>
+                <span>{t.staff.activeCheckbox}</span>
               </label>
 
               {error && (
-                <p role="alert" className="rounded-lg border border-[#DFB8B4] bg-[#FCF4F3] px-3.5 py-2.5 text-xs font-bold text-[#7D221A]">
+                <p role="alert" className="rosa-leaf-sm border border-[#DFB8B4] bg-[#FCF4F3] px-3.5 py-2.5 text-xs font-bold text-[#7D221A]">
                   {error}
                 </p>
               )}
 
-              <div className="flex justify-end gap-2 border-t border-[#DCE2D8] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[#E2E7DC] pt-4">
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => setModalOpen(false)}
-                  className="min-h-[44px] rounded-lg border border-[#DCE2D8] bg-white px-4 text-sm font-bold text-[#4E615C] hover:border-[#0B3F3A] cursor-pointer"
+                  className="min-h-[44px] rosa-leaf-sm border border-[#E2E7DC] bg-white px-4 text-sm font-bold text-[#4E615C] hover:border-[#0B3F3A] cursor-pointer"
                 >
-                  إلغاء
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#0B3F3A] px-5 text-sm font-bold text-white hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rosa-leaf-btn bg-[#0B3F3A] px-5 text-sm font-bold text-white hover:bg-[#082F2B] disabled:opacity-65 cursor-pointer"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin text-[#B8CD34]" aria-hidden="true" />}
-                  <span>حفظ التعديلات</span>
+                  <span>{t.common.saveChanges}</span>
                 </button>
               </div>
             </form>

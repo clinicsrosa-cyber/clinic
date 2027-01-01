@@ -148,12 +148,12 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
 
   if (!canViewMedical) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-[#E5EAF0] bg-white px-6 py-14 text-center">
-        <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#F1F4F8] text-[#5C6B82]">
+      <div className="flex flex-col items-center justify-center rosa-leaf-card border border-[#E2E7DC] bg-white px-6 py-14 text-center">
+        <div className="flex h-11 w-11 items-center justify-center rosa-leaf-sm bg-[#F1F4F8] text-[#4E615C]">
           <Lock className="h-5 w-5" />
         </div>
-        <h3 className="mt-4 text-sm font-semibold text-[#22304A]">القياسات والأنظمة العلاجية محمية</h3>
-        <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#5C6B82]">
+        <h3 className="mt-4 text-sm font-semibold text-[#0B3F3A]">القياسات والأنظمة العلاجية محمية</h3>
+        <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#4E615C]">
           محتوى InBody والنظام الغذائي وتقييم العلاج الطبيعي والتمارين مخصص للأدوار الطبية فقط.
         </p>
       </div>
@@ -287,10 +287,10 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
               key={t.key}
               type="button"
               onClick={() => setSubTab(t.key)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-1.5 rosa-leaf-sm border px-3.5 py-2 text-xs font-medium cursor-pointer transition-colors ${
                 active
-                  ? 'border-[#1F7A70] bg-[#EBF4F3] text-[#1F7A70]'
-                  : 'border-[#E5EAF0] bg-white text-[#5C6B82] hover:text-[#22304A]'
+                  ? 'border-[#0B3F3A] bg-[#E7F0EC] text-[#0B3F3A]'
+                  : 'border-[#E2E7DC] bg-white text-[#4E615C] hover:text-[#0B3F3A]'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -305,7 +305,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
       {subTab === 'measurements' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-[#5C6B82]">
+            <p className="text-xs text-[#4E615C]">
               يحسب النظام مؤشر BMI والفرق عن القياس السابق تلقائياً.
             </p>
             {canEditMedical && (
@@ -315,7 +315,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                   setMError('');
                   setMOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>تسجيل قياس جديد</span>
@@ -323,9 +323,9 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
             )}
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-[#E5EAF0] bg-white">
+          <div className="overflow-x-auto rosa-leaf-card border border-[#E2E7DC] bg-white">
             <table className="w-full text-right text-xs">
-              <thead className="border-b border-[#EDF1F5] bg-[#FAFBFC] text-[#5C6B82]">
+              <thead className="border-b border-[#EDF1F5] bg-[#F8F9F4] text-[#4E615C]">
                 <tr>
                   <th className="px-4 py-3 font-medium">التاريخ</th>
                   <th className="px-4 py-3 font-medium">الوزن (كجم)</th>
@@ -346,41 +346,41 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                       : null;
                   return (
                     <tr key={m.id}>
-                      <td className="px-4 py-3 font-medium text-[#22304A] whitespace-nowrap">
+                      <td className="px-4 py-3 font-medium text-[#0B3F3A] whitespace-nowrap">
                         {formatArabicDate(m.date)}
                       </td>
                       <td className="px-4 py-3">
-                        <span className="font-semibold text-[#22304A]">{m.weightKg}</span>
+                        <span className="font-semibold text-[#0B3F3A]">{m.weightKg}</span>
                         {weightDelta !== null && (
                           <span
                             className={`mr-1.5 text-[11px] ${
-                              weightDelta <= 0 ? 'text-[#1F7A70]' : 'text-[#8F492C]'
+                              weightDelta <= 0 ? 'text-[#0B3F3A]' : 'text-[#8F492C]'
                             }`}
                           >
                             ({weightDelta > 0 ? `+${weightDelta}` : weightDelta} كجم)
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-[#22304A]">{m.bmi ?? '—'}</td>
+                      <td className="px-4 py-3 text-[#0B3F3A]">{m.bmi ?? '—'}</td>
                       <td className="px-4 py-3">
                         {m.bodyFatPct !== undefined ? `${m.bodyFatPct}%` : '—'}
                         {fatDelta !== null && (
                           <span
                             className={`mr-1.5 text-[11px] ${
-                              fatDelta <= 0 ? 'text-[#1F7A70]' : 'text-[#8F492C]'
+                              fatDelta <= 0 ? 'text-[#0B3F3A]' : 'text-[#8F492C]'
                             }`}
                           >
                             ({fatDelta > 0 ? `+${fatDelta}` : fatDelta}%)
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-[#22304A]">
+                      <td className="px-4 py-3 text-[#0B3F3A]">
                         {m.muscleMassKg !== undefined ? m.muscleMassKg : '—'}
                       </td>
-                      <td className="px-4 py-3 text-[#22304A]">
+                      <td className="px-4 py-3 text-[#0B3F3A]">
                         {m.waistCm !== undefined ? m.waistCm : '—'}
                       </td>
-                      <td className="px-4 py-3 text-[#5C6B82] whitespace-nowrap">{m.recordedByName}</td>
+                      <td className="px-4 py-3 text-[#4E615C] whitespace-nowrap">{m.recordedByName}</td>
                     </tr>
                   );
                 })}
@@ -408,7 +408,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                   setDError('');
                   setDOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>إضافة نظام غذائي</span>
@@ -416,20 +416,20 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
             )}
           </div>
           {myDiets.map((d) => (
-            <article key={d.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5 space-y-3 text-xs">
+            <article key={d.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5 space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDF1F5] pb-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#22304A]">{d.title}</h3>
-                  <div className="mt-0.5 text-[#5C6B82] tabular-nums">
+                  <h3 className="text-sm font-semibold text-[#0B3F3A]">{d.title}</h3>
+                  <div className="mt-0.5 text-[#4E615C] tabular-nums">
                     بدء {formatArabicDate(d.startDate)}
                     {d.endDate ? ` حتى ${formatArabicDate(d.endDate)}` : ''} · {d.createdByName}
                   </div>
                 </div>
-                <span className="rounded-md bg-[#EBF4F3] px-2 py-0.5 text-[11px] font-medium text-[#1F7A70]">
+                <span className="rounded-md bg-[#E7F0EC] px-2 py-0.5 text-[11px] font-medium text-[#0B3F3A]">
                   {d.status === 'active' ? 'ساري' : 'مؤرشف'}
                 </span>
               </div>
-              <div className="flex flex-wrap gap-4 tabular-nums text-[#22304A]">
+              <div className="flex flex-wrap gap-4 tabular-nums text-[#0B3F3A]">
                 {d.dailyCalories !== undefined && <span>السعرات: <strong>{d.dailyCalories}</strong> ك.س</span>}
                 {d.proteinG !== undefined && <span>بروتين: <strong>{d.proteinG}جم</strong></span>}
                 {d.carbsG !== undefined && <span>كارب: <strong>{d.carbsG}جم</strong></span>}
@@ -446,17 +446,17 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                 ]
                   .filter((x) => x.val)
                   .map((slot) => (
-                    <div key={slot.label} className="rounded-lg border border-[#EDF1F5] bg-[#FAFBFC] p-3">
-                      <div className="font-semibold text-[#1F7A70]">{slot.label}</div>
-                      <p className="mt-1 text-[#22304A] leading-relaxed">{slot.val}</p>
+                    <div key={slot.label} className="rosa-leaf-sm border border-[#EDF1F5] bg-[#F8F9F4] p-3">
+                      <div className="font-semibold text-[#0B3F3A]">{slot.label}</div>
+                      <p className="mt-1 text-[#0B3F3A] leading-relaxed">{slot.val}</p>
                     </div>
                   ))}
               </div>
-              {d.notes && <p className="text-[#5C6B82]">{d.notes}</p>}
+              {d.notes && <p className="text-[#4E615C]">{d.notes}</p>}
             </article>
           ))}
           {myDiets.length === 0 && (
-            <div className="rounded-xl border border-[#E5EAF0] bg-white px-5 py-10 text-center text-xs text-[#8896AA]">
+            <div className="rosa-leaf-card border border-[#E2E7DC] bg-white px-5 py-10 text-center text-xs text-[#8896AA]">
               لا توجد أنظمة غذائية مسجلة بعد.
             </div>
           )}
@@ -474,7 +474,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                   setPError('');
                   setPOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>تقييم علاج طبيعي جديد</span>
@@ -482,35 +482,35 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
             )}
           </div>
           {myPhysio.map((p) => (
-            <article key={p.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5 space-y-2.5 text-xs">
+            <article key={p.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDF1F5] pb-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#22304A]">{p.chiefArea}</h3>
-                  <div className="mt-0.5 text-[#5C6B82] tabular-nums">
+                  <h3 className="text-sm font-semibold text-[#0B3F3A]">{p.chiefArea}</h3>
+                  <div className="mt-0.5 text-[#4E615C] tabular-nums">
                     {formatArabicDate(p.date)} · {p.clinicianName}
                   </div>
                 </div>
-                <span className="rounded-md bg-[#FDF3F2] px-2.5 py-1 text-xs font-semibold text-[#912018] tabular-nums">
+                <span className="rosa-leaf-sm bg-[#FDF3F2] px-2.5 py-1 text-xs font-semibold text-[#912018] tabular-nums">
                   درجة الألم: {p.painScore} / 10
                 </span>
               </div>
               {p.rangeOfMotion && (
-                <div><span className="font-medium text-[#5C6B82]">المدى الحركي (ROM): </span>{p.rangeOfMotion}</div>
+                <div><span className="font-medium text-[#4E615C]">المدى الحركي (ROM): </span>{p.rangeOfMotion}</div>
               )}
               {p.postureNotes && (
-                <div><span className="font-medium text-[#5C6B82]">القوام: </span>{p.postureNotes}</div>
+                <div><span className="font-medium text-[#4E615C]">القوام: </span>{p.postureNotes}</div>
               )}
               {p.functionalTests && (
-                <div><span className="font-medium text-[#5C6B82]">الاختبارات الوظيفية: </span>{p.functionalTests}</div>
+                <div><span className="font-medium text-[#4E615C]">الاختبارات الوظيفية: </span>{p.functionalTests}</div>
               )}
               {p.treatmentGoals && (
-                <div><span className="font-medium text-[#1F7A70]">أهداف العلاج: </span>{p.treatmentGoals}</div>
+                <div><span className="font-medium text-[#0B3F3A]">أهداف العلاج: </span>{p.treatmentGoals}</div>
               )}
-              {p.planNotes && <p className="text-[#5C6B82]">{p.planNotes}</p>}
+              {p.planNotes && <p className="text-[#4E615C]">{p.planNotes}</p>}
             </article>
           ))}
           {myPhysio.length === 0 && (
-            <div className="rounded-xl border border-[#E5EAF0] bg-white px-5 py-10 text-center text-xs text-[#8896AA]">
+            <div className="rosa-leaf-card border border-[#E2E7DC] bg-white px-5 py-10 text-center text-xs text-[#8896AA]">
               لا توجد تقييمات علاج طبيعي مسجلة بعد.
             </div>
           )}
@@ -528,7 +528,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                   setExError('');
                   setExOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1F7A70] px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>إضافة برنامج تمارين</span>
@@ -536,11 +536,11 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
             )}
           </div>
           {myExercises.map((ex) => (
-            <article key={ex.id} className="rounded-xl border border-[#E5EAF0] bg-white p-5 space-y-3 text-xs">
+            <article key={ex.id} className="rosa-leaf-card border border-[#E2E7DC] bg-white p-5 space-y-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDF1F5] pb-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#22304A]">{ex.title}</h3>
-                  <div className="mt-0.5 text-[#5C6B82] tabular-nums">
+                  <h3 className="text-sm font-semibold text-[#0B3F3A]">{ex.title}</h3>
+                  <div className="mt-0.5 text-[#4E615C] tabular-nums">
                     {ex.targetArea} · {ex.frequencyPerWeek} مرات/أسبوع · بدء {formatArabicDate(ex.startDate)} · {ex.createdByName}
                   </div>
                 </div>
@@ -549,24 +549,24 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                 {ex.exercises.map((item, i) => (
                   <div key={i} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <span className="font-semibold text-[#22304A]">{item.name}</span>
-                      {item.notes && <span className="mr-2 text-[#5C6B82]">— {item.notes}</span>}
+                      <span className="font-semibold text-[#0B3F3A]">{item.name}</span>
+                      {item.notes && <span className="mr-2 text-[#4E615C]">— {item.notes}</span>}
                     </div>
-                    <span className="text-[#1F7A70] font-medium tabular-nums whitespace-nowrap">
+                    <span className="text-[#0B3F3A] font-medium tabular-nums whitespace-nowrap">
                       {item.sets} مجموعات × {item.reps}
                     </span>
                   </div>
                 ))}
               </div>
               {ex.precautions && (
-                <div className="rounded-lg bg-[#FDF3F2] border border-[#F2C9C5] p-2.5 text-[#912018]">
+                <div className="rosa-leaf-sm bg-[#FDF3F2] border border-[#F2C9C5] p-2.5 text-[#912018]">
                   <strong>احتياطات: </strong>{ex.precautions}
                 </div>
               )}
             </article>
           ))}
           {myExercises.length === 0 && (
-            <div className="rounded-xl border border-[#E5EAF0] bg-white px-5 py-10 text-center text-xs text-[#8896AA]">
+            <div className="rosa-leaf-card border border-[#E2E7DC] bg-white px-5 py-10 text-center text-xs text-[#8896AA]">
               لا توجد برامج تمارين مسجلة بعد.
             </div>
           )}
@@ -575,12 +575,12 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
 
       {/* Modal: Measurement */}
       {mOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تسجيل قياس وInBody</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تسجيل قياس وInBody</h3>
               <button type="button" onClick={() => setMOpen(false)} className="cursor-pointer">
-                <X className="h-4 w-4 text-[#5C6B82]" />
+                <X className="h-4 w-4 text-[#4E615C]" />
               </button>
             </div>
             <form onSubmit={handleSaveMeasurement} className="mt-4 space-y-3">
@@ -589,7 +589,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                   type="date"
                   value={mForm.date}
                   onChange={(e) => setMForm({ ...mForm, date: e.target.value })}
-                  className="h-10 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums"
+                  className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums"
                 />
                 <input
                   type="number"
@@ -597,42 +597,42 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                   value={mForm.weightKg}
                   onChange={(e) => setMForm({ ...mForm, weightKg: e.target.value })}
                   placeholder="الوزن (كجم) *"
-                  className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
                 <input
                   type="number"
                   value={mForm.heightCm}
                   onChange={(e) => setMForm({ ...mForm, heightCm: e.target.value })}
                   placeholder="الطول (سم)"
-                  className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums"
+                  className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums"
                 />
               </div>
               {previewBmi !== null && (
-                <div className="rounded-lg bg-[#EBF4F3] px-3 py-2 text-xs font-medium text-[#1F7A70] tabular-nums">
+                <div className="rosa-leaf-sm bg-[#E7F0EC] px-3 py-2 text-xs font-medium text-[#0B3F3A] tabular-nums">
                   مؤشر كتلة الجسم المحسوب تلقائياً (BMI): {previewBmi}
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <input type="number" step="0.1" value={mForm.bodyFatPct} onChange={(e) => setMForm({ ...mForm, bodyFatPct: e.target.value })} placeholder="الدهون %" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="number" step="0.1" value={mForm.muscleMassKg} onChange={(e) => setMForm({ ...mForm, muscleMassKg: e.target.value })} placeholder="العضلات (كجم)" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="number" step="0.1" value={mForm.bodyWaterPct} onChange={(e) => setMForm({ ...mForm, bodyWaterPct: e.target.value })} placeholder="الماء %" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="number" value={mForm.visceralFatLevel} onChange={(e) => setMForm({ ...mForm, visceralFatLevel: e.target.value })} placeholder="الدهون الحشوية" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="number" value={mForm.bmrKcal} onChange={(e) => setMForm({ ...mForm, bmrKcal: e.target.value })} placeholder="الحرق BMR" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="number" step="0.1" value={mForm.waistCm} onChange={(e) => setMForm({ ...mForm, waistCm: e.target.value })} placeholder="الخصر (سم)" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="number" step="0.1" value={mForm.hipCm} onChange={(e) => setMForm({ ...mForm, hipCm: e.target.value })} placeholder="الأرداف (سم)" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="number" step="0.1" value={mForm.chestCm} onChange={(e) => setMForm({ ...mForm, chestCm: e.target.value })} placeholder="الصدر (سم)" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="number" step="0.1" value={mForm.armCm} onChange={(e) => setMForm({ ...mForm, armCm: e.target.value })} placeholder="الذراع (سم)" className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
+                <input type="number" step="0.1" value={mForm.bodyFatPct} onChange={(e) => setMForm({ ...mForm, bodyFatPct: e.target.value })} placeholder="الدهون %" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="number" step="0.1" value={mForm.muscleMassKg} onChange={(e) => setMForm({ ...mForm, muscleMassKg: e.target.value })} placeholder="العضلات (كجم)" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="number" step="0.1" value={mForm.bodyWaterPct} onChange={(e) => setMForm({ ...mForm, bodyWaterPct: e.target.value })} placeholder="الماء %" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="number" value={mForm.visceralFatLevel} onChange={(e) => setMForm({ ...mForm, visceralFatLevel: e.target.value })} placeholder="الدهون الحشوية" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="number" value={mForm.bmrKcal} onChange={(e) => setMForm({ ...mForm, bmrKcal: e.target.value })} placeholder="الحرق BMR" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="number" step="0.1" value={mForm.waistCm} onChange={(e) => setMForm({ ...mForm, waistCm: e.target.value })} placeholder="الخصر (سم)" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="number" step="0.1" value={mForm.hipCm} onChange={(e) => setMForm({ ...mForm, hipCm: e.target.value })} placeholder="الأرداف (سم)" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="number" step="0.1" value={mForm.chestCm} onChange={(e) => setMForm({ ...mForm, chestCm: e.target.value })} placeholder="الصدر (سم)" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="number" step="0.1" value={mForm.armCm} onChange={(e) => setMForm({ ...mForm, armCm: e.target.value })} placeholder="الذراع (سم)" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
               </div>
               <input
                 value={mForm.notes}
                 onChange={(e) => setMForm({ ...mForm, notes: e.target.value })}
                 placeholder="ملاحظات"
-                className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm"
+                className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm"
               />
               {mError && <p className="text-xs text-[#B42318]">{mError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setMOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ القياس</button>
+                <button type="button" onClick={() => setMOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ القياس</button>
               </div>
             </form>
           </div>
@@ -641,35 +641,35 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
 
       {/* Modal: Diet Plan */}
       {dOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">إضافة نظام غذائي</h3>
-              <button type="button" onClick={() => setDOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#5C6B82]" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">إضافة نظام غذائي</h3>
+              <button type="button" onClick={() => setDOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#4E615C]" /></button>
             </div>
             <form onSubmit={handleSaveDiet} className="mt-4 space-y-3">
-              <input value={dForm.title} onChange={(e) => setDForm({ ...dForm, title: e.target.value })} placeholder="عنوان النظام" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm" />
+              <input value={dForm.title} onChange={(e) => setDForm({ ...dForm, title: e.target.value })} placeholder="عنوان النظام" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm" />
               <div className="grid grid-cols-2 gap-3">
-                <input type="date" value={dForm.startDate} onChange={(e) => setDForm({ ...dForm, startDate: e.target.value })} className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
-                <input type="date" value={dForm.endDate} onChange={(e) => setDForm({ ...dForm, endDate: e.target.value })} className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
+                <input type="date" value={dForm.startDate} onChange={(e) => setDForm({ ...dForm, startDate: e.target.value })} className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
+                <input type="date" value={dForm.endDate} onChange={(e) => setDForm({ ...dForm, endDate: e.target.value })} className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
               </div>
               <div className="grid grid-cols-5 gap-2">
-                <input type="number" value={dForm.dailyCalories} onChange={(e) => setDForm({ ...dForm, dailyCalories: e.target.value })} placeholder="سعرات" className="h-9 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums" />
-                <input type="number" value={dForm.proteinG} onChange={(e) => setDForm({ ...dForm, proteinG: e.target.value })} placeholder="بروتين" className="h-9 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums" />
-                <input type="number" value={dForm.carbsG} onChange={(e) => setDForm({ ...dForm, carbsG: e.target.value })} placeholder="كارب" className="h-9 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums" />
-                <input type="number" value={dForm.fatsG} onChange={(e) => setDForm({ ...dForm, fatsG: e.target.value })} placeholder="دهون" className="h-9 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums" />
-                <input type="number" step="0.1" value={dForm.waterLiters} onChange={(e) => setDForm({ ...dForm, waterLiters: e.target.value })} placeholder="لتر ماء" className="h-9 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums" />
+                <input type="number" value={dForm.dailyCalories} onChange={(e) => setDForm({ ...dForm, dailyCalories: e.target.value })} placeholder="سعرات" className="min-h-[44px] rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums" />
+                <input type="number" value={dForm.proteinG} onChange={(e) => setDForm({ ...dForm, proteinG: e.target.value })} placeholder="بروتين" className="min-h-[44px] rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums" />
+                <input type="number" value={dForm.carbsG} onChange={(e) => setDForm({ ...dForm, carbsG: e.target.value })} placeholder="كارب" className="min-h-[44px] rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums" />
+                <input type="number" value={dForm.fatsG} onChange={(e) => setDForm({ ...dForm, fatsG: e.target.value })} placeholder="دهون" className="min-h-[44px] rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums" />
+                <input type="number" step="0.1" value={dForm.waterLiters} onChange={(e) => setDForm({ ...dForm, waterLiters: e.target.value })} placeholder="لتر ماء" className="min-h-[44px] rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums" />
               </div>
-              <textarea rows={2} value={dForm.breakfast} onChange={(e) => setDForm({ ...dForm, breakfast: e.target.value })} placeholder="الإفطار" className="w-full rounded-lg border border-[#CFD8E3] px-3 py-1.5 text-xs" />
-              <input value={dForm.snack1} onChange={(e) => setDForm({ ...dForm, snack1: e.target.value })} placeholder="سناك 1" className="h-9 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
-              <textarea rows={2} value={dForm.lunch} onChange={(e) => setDForm({ ...dForm, lunch: e.target.value })} placeholder="الغداء" className="w-full rounded-lg border border-[#CFD8E3] px-3 py-1.5 text-xs" />
-              <input value={dForm.snack2} onChange={(e) => setDForm({ ...dForm, snack2: e.target.value })} placeholder="سناك 2" className="h-9 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
-              <textarea rows={2} value={dForm.dinner} onChange={(e) => setDForm({ ...dForm, dinner: e.target.value })} placeholder="العشاء" className="w-full rounded-lg border border-[#CFD8E3] px-3 py-1.5 text-xs" />
-              <input value={dForm.notes} onChange={(e) => setDForm({ ...dForm, notes: e.target.value })} placeholder="ملاحظات عامة" className="h-9 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
+              <textarea rows={2} value={dForm.breakfast} onChange={(e) => setDForm({ ...dForm, breakfast: e.target.value })} placeholder="الإفطار" className="w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-1.5 text-xs" />
+              <input value={dForm.snack1} onChange={(e) => setDForm({ ...dForm, snack1: e.target.value })} placeholder="سناك 1" className="min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
+              <textarea rows={2} value={dForm.lunch} onChange={(e) => setDForm({ ...dForm, lunch: e.target.value })} placeholder="الغداء" className="w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-1.5 text-xs" />
+              <input value={dForm.snack2} onChange={(e) => setDForm({ ...dForm, snack2: e.target.value })} placeholder="سناك 2" className="min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
+              <textarea rows={2} value={dForm.dinner} onChange={(e) => setDForm({ ...dForm, dinner: e.target.value })} placeholder="العشاء" className="w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-1.5 text-xs" />
+              <input value={dForm.notes} onChange={(e) => setDForm({ ...dForm, notes: e.target.value })} placeholder="ملاحظات عامة" className="min-h-[44px] w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
               {dError && <p className="text-xs text-[#B42318]">{dError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setDOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ النظام</button>
+                <button type="button" onClick={() => setDOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ النظام</button>
               </div>
             </form>
           </div>
@@ -678,30 +678,30 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
 
       {/* Modal: Physio Assessment */}
       {pOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">تقييم علاج طبيعي</h3>
-              <button type="button" onClick={() => setPOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#5C6B82]" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">تقييم علاج طبيعي</h3>
+              <button type="button" onClick={() => setPOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#4E615C]" /></button>
             </div>
             <form onSubmit={handleSavePhysio} className="mt-4 space-y-3">
               <div className="grid grid-cols-2 gap-3">
-                <input type="date" value={pForm.date} onChange={(e) => setPForm({ ...pForm, date: e.target.value })} className="h-10 rounded-lg border border-[#CFD8E3] px-3 text-xs tabular-nums" />
+                <input type="date" value={pForm.date} onChange={(e) => setPForm({ ...pForm, date: e.target.value })} className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs tabular-nums" />
                 <div>
-                  <label className="text-[11px] text-[#5C6B82] tabular-nums">درجة الألم: {pForm.painScore} / 10</label>
-                  <input type="range" min={0} max={10} value={pForm.painScore} onChange={(e) => setPForm({ ...pForm, painScore: e.target.value })} className="w-full accent-[#1F7A70]" />
+                  <label className="text-[11px] text-[#4E615C] tabular-nums">درجة الألم: {pForm.painScore} / 10</label>
+                  <input type="range" min={0} max={10} value={pForm.painScore} onChange={(e) => setPForm({ ...pForm, painScore: e.target.value })} className="w-full accent-[#0B3F3A]" />
                 </div>
               </div>
-              <input value={pForm.chiefArea} onChange={(e) => setPForm({ ...pForm, chiefArea: e.target.value })} placeholder="منطقة الشكوى (مثال: أسفل الظهر)" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm" />
-              <textarea rows={2} value={pForm.rangeOfMotion} onChange={(e) => setPForm({ ...pForm, rangeOfMotion: e.target.value })} placeholder="المدى الحركي (ROM)" className="w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-xs" />
-              <input value={pForm.postureNotes} onChange={(e) => setPForm({ ...pForm, postureNotes: e.target.value })} placeholder="ملاحظات القوام" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
-              <input value={pForm.functionalTests} onChange={(e) => setPForm({ ...pForm, functionalTests: e.target.value })} placeholder="الاختبارات الوظيفية" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
-              <textarea rows={2} value={pForm.treatmentGoals} onChange={(e) => setPForm({ ...pForm, treatmentGoals: e.target.value })} placeholder="أهداف العلاج" className="w-full rounded-lg border border-[#CFD8E3] px-3 py-2 text-xs" />
-              <input value={pForm.planNotes} onChange={(e) => setPForm({ ...pForm, planNotes: e.target.value })} placeholder="ملاحظات الخطة" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
+              <input value={pForm.chiefArea} onChange={(e) => setPForm({ ...pForm, chiefArea: e.target.value })} placeholder="منطقة الشكوى (مثال: أسفل الظهر)" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm" />
+              <textarea rows={2} value={pForm.rangeOfMotion} onChange={(e) => setPForm({ ...pForm, rangeOfMotion: e.target.value })} placeholder="المدى الحركي (ROM)" className="w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-xs" />
+              <input value={pForm.postureNotes} onChange={(e) => setPForm({ ...pForm, postureNotes: e.target.value })} placeholder="ملاحظات القوام" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
+              <input value={pForm.functionalTests} onChange={(e) => setPForm({ ...pForm, functionalTests: e.target.value })} placeholder="الاختبارات الوظيفية" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
+              <textarea rows={2} value={pForm.treatmentGoals} onChange={(e) => setPForm({ ...pForm, treatmentGoals: e.target.value })} placeholder="أهداف العلاج" className="w-full rosa-leaf-sm border border-[#C3CCC0] px-3 py-2 text-xs" />
+              <input value={pForm.planNotes} onChange={(e) => setPForm({ ...pForm, planNotes: e.target.value })} placeholder="ملاحظات الخطة" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
               {pError && <p className="text-xs text-[#B42318]">{pError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setPOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ التقييم</button>
+                <button type="button" onClick={() => setPOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ التقييم</button>
               </div>
             </form>
           </div>
@@ -710,27 +710,27 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
 
       {/* Modal: Exercise Plan */}
       {exOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#22304A]/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3">
-              <h3 className="text-sm font-semibold text-[#22304A]">إضافة برنامج تمارين</h3>
-              <button type="button" onClick={() => setExOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#5C6B82]" /></button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B3F3A]/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3">
+              <h3 className="text-sm font-semibold text-[#0B3F3A]">إضافة برنامج تمارين</h3>
+              <button type="button" onClick={() => setExOpen(false)} className="cursor-pointer"><X className="h-4 w-4 text-[#4E615C]" /></button>
             </div>
             <form onSubmit={handleSaveExercise} className="mt-4 space-y-3">
-              <input value={exForm.title} onChange={(e) => setExForm({ ...exForm, title: e.target.value })} placeholder="عنوان البرنامج" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm" />
+              <input value={exForm.title} onChange={(e) => setExForm({ ...exForm, title: e.target.value })} placeholder="عنوان البرنامج" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm" />
               <div className="grid grid-cols-3 gap-2">
-                <input type="date" value={exForm.startDate} onChange={(e) => setExForm({ ...exForm, startDate: e.target.value })} className="h-10 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums" />
-                <input value={exForm.targetArea} onChange={(e) => setExForm({ ...exForm, targetArea: e.target.value })} placeholder="المنطقة المستهدفة" className="h-10 rounded-lg border border-[#CFD8E3] px-2 text-xs" />
-                <input type="number" min={1} max={7} value={exForm.frequencyPerWeek} onChange={(e) => setExForm({ ...exForm, frequencyPerWeek: e.target.value })} placeholder="مرات/أسبوع" className="h-10 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums" />
+                <input type="date" value={exForm.startDate} onChange={(e) => setExForm({ ...exForm, startDate: e.target.value })} className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums" />
+                <input value={exForm.targetArea} onChange={(e) => setExForm({ ...exForm, targetArea: e.target.value })} placeholder="المنطقة المستهدفة" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs" />
+                <input type="number" min={1} max={7} value={exForm.frequencyPerWeek} onChange={(e) => setExForm({ ...exForm, frequencyPerWeek: e.target.value })} placeholder="مرات/أسبوع" className="h-10 rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums" />
               </div>
 
               <div className="space-y-2 border-t border-[#EDF1F5] pt-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#22304A]">التمارين</span>
+                  <span className="text-xs font-semibold text-[#0B3F3A]">التمارين</span>
                   <button
                     type="button"
                     onClick={() => setExRows((r) => [...r, { name: '', sets: '3', reps: '12', notes: '' }])}
-                    className="text-xs font-medium text-[#1F7A70] hover:underline cursor-pointer"
+                    className="text-xs font-medium text-[#0B3F3A] hover:underline cursor-pointer"
                   >
                     + إضافة تمرين
                   </button>
@@ -743,7 +743,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                         setExRows((r) => r.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)))
                       }
                       placeholder="اسم التمرين"
-                      className="col-span-5 h-9 rounded-lg border border-[#CFD8E3] px-2 text-xs"
+                      className="col-span-5 min-h-[44px] rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs"
                     />
                     <input
                       value={row.sets}
@@ -751,7 +751,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                         setExRows((r) => r.map((x, i) => (i === idx ? { ...x, sets: e.target.value } : x)))
                       }
                       placeholder="مجموعات"
-                      className="col-span-2 h-9 rounded-lg border border-[#CFD8E3] px-2 text-xs tabular-nums"
+                      className="col-span-2 min-h-[44px] rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs tabular-nums"
                     />
                     <input
                       value={row.reps}
@@ -759,7 +759,7 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                         setExRows((r) => r.map((x, i) => (i === idx ? { ...x, reps: e.target.value } : x)))
                       }
                       placeholder="تكرار"
-                      className="col-span-4 h-9 rounded-lg border border-[#CFD8E3] px-2 text-xs"
+                      className="col-span-4 min-h-[44px] rosa-leaf-sm border border-[#C3CCC0] px-2 text-xs"
                     />
                     <button
                       type="button"
@@ -773,11 +773,11 @@ export function PatientSlimmingPhysioTab({ patient }: Props) {
                 ))}
               </div>
 
-              <input value={exForm.precautions} onChange={(e) => setExForm({ ...exForm, precautions: e.target.value })} placeholder="احتياطات وممنوعات التمرين" className="h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-xs" />
+              <input value={exForm.precautions} onChange={(e) => setExForm({ ...exForm, precautions: e.target.value })} placeholder="احتياطات وممنوعات التمرين" className="h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-xs" />
               {exError && <p className="text-xs text-[#B42318]">{exError}</p>}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setExOpen(false)} className="rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
-                <button type="submit" className="rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ البرنامج</button>
+                <button type="button" onClick={() => setExOpen(false)} className="rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs cursor-pointer">إلغاء</button>
+                <button type="submit" className="rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white cursor-pointer">حفظ البرنامج</button>
               </div>
             </form>
           </div>

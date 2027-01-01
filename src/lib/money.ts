@@ -1,3 +1,5 @@
+import { getCurrencyLabel, getCurrentLanguage, getDateLocale, type AppLanguage } from './i18n';
+
 /**
  * Money helpers: ALL amounts are stored as integer piasters (قروش).
  * Example: 250.00 EGP === 25000 piasters.
@@ -12,12 +14,14 @@ export function piastersToEgp(piasters: number): number {
   return piasters / 100;
 }
 
-export function formatEgp(piasters: number): string {
+export function formatEgp(piasters: number, lang?: AppLanguage): string {
+  const activeLang = lang ?? getCurrentLanguage();
   const value = piastersToEgp(piasters);
-  return `${value.toLocaleString('ar-EG', {
+  const formatted = value.toLocaleString(getDateLocale(activeLang), {
     minimumFractionDigits: value % 1 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
-  })} ج.م`;
+  });
+  return `${formatted} ${getCurrencyLabel(activeLang)}`;
 }
 
 /**
@@ -65,22 +69,24 @@ export function normalizeArabicName(name: string): string {
     .replace(/\s+/g, ' ');
 }
 
-export function formatArabicDate(isoOrYmd: string): string {
+export function formatArabicDate(isoOrYmd: string, lang?: AppLanguage): string {
   if (!isoOrYmd) return '—';
+  const activeLang = lang ?? getCurrentLanguage();
   const date = isoOrYmd.length === 10 ? new Date(`${isoOrYmd}T12:00:00`) : new Date(isoOrYmd);
   if (Number.isNaN(date.getTime())) return isoOrYmd;
-  return date.toLocaleDateString('ar-EG', {
+  return date.toLocaleDateString(getDateLocale(activeLang), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
   });
 }
 
-export function formatArabicDateTime(iso: string): string {
+export function formatArabicDateTime(iso: string, lang?: AppLanguage): string {
   if (!iso) return '—';
+  const activeLang = lang ?? getCurrentLanguage();
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('ar-EG', {
+  return date.toLocaleString(getDateLocale(activeLang), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

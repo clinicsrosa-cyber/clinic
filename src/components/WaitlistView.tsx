@@ -15,7 +15,7 @@ interface Props {
 const STATUS_META: Record<WaitlistStatus, { label: string; tone: string }> = {
   waiting: { label: 'قيد الانتظار', tone: 'bg-[#FBF1EA] text-[#8F492C]' },
   notified: { label: 'تم إبلاغه', tone: 'bg-[#EEF4FA] text-[#255885]' },
-  booked: { label: 'تم الحجز', tone: 'bg-[#EBF4F3] text-[#1F7A70]' },
+  booked: { label: 'تم الحجز', tone: 'bg-[#E7F0EC] text-[#0B3F3A]' },
   cancelled: { label: 'ملغي', tone: 'bg-[#F1F4F8] text-[#8896AA]' },
 };
 
@@ -113,15 +113,15 @@ export function WaitlistView({ onOpenPatient }: Props) {
     <div className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-[#22304A]">قائمة الانتظار</h1>
-          <p className="mt-1 text-xs text-[#5C6B82]">
+          <h1 className="text-xl font-semibold text-[#0B3F3A]">قائمة الانتظار</h1>
+          <p className="mt-1 text-xs text-[#4E615C]">
             {activeBranch?.name || 'الفرع الحالي'} · تحويل مباشر إلى حجز دون تعارض عند توفر وقت
           </p>
         </div>
         <button
           type="button"
           onClick={openAdd}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#1F7A70] px-4 py-2 text-xs font-medium text-white hover:bg-[#186259] whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex min-h-[42px] items-center gap-1.5 rosa-leaf-btn bg-[#0B3F3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#082F2B] whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
           <span>إضافة لقائمة الانتظار</span>
@@ -129,7 +129,7 @@ export function WaitlistView({ onOpenPatient }: Props) {
       </div>
 
       {/* Filter Bar */}
-      <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#F1F4F8] p-1">
+      <div className="inline-flex flex-wrap items-center gap-1 rosa-leaf-sm bg-[#F1F4F8] p-1">
         {(
           [
             { key: 'active', label: 'النشطة' },
@@ -144,10 +144,10 @@ export function WaitlistView({ onOpenPatient }: Props) {
             key={tab.key}
             type="button"
             onClick={() => setStatusFilter(tab.key)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            className={`rosa-leaf-sm px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
               statusFilter === tab.key
-                ? 'bg-white text-[#22304A] shadow-xs'
-                : 'text-[#5C6B82] hover:text-[#22304A]'
+                ? 'bg-white text-[#0B3F3A] shadow-xs'
+                : 'text-[#4E615C] hover:text-[#0B3F3A]'
             }`}
           >
             {tab.label}
@@ -156,10 +156,10 @@ export function WaitlistView({ onOpenPatient }: Props) {
       </div>
 
       {/* List */}
-      <div className="overflow-hidden rounded-xl border border-[#E5EAF0] bg-white">
+      <div className="overflow-hidden rosa-leaf-card border border-[#E2E7DC] bg-white">
         {filteredEntries.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <p className="text-sm font-medium text-[#22304A]">لا توجد طلبات انتظار مطابقة</p>
+            <p className="text-sm font-medium text-[#0B3F3A]">لا توجد طلبات انتظار مطابقة</p>
             <p className="mt-1 text-xs text-[#8896AA]">
               عند امتلاء التقويم، أضف المريض هنا ليتم التواصل معه وتحويله إلى موعد فور توفر مكان.
             </p>
@@ -180,7 +180,7 @@ export function WaitlistView({ onOpenPatient }: Props) {
                       <button
                         type="button"
                         onClick={() => onOpenPatient(entry.patientId)}
-                        className="text-sm font-semibold text-[#22304A] hover:text-[#1F7A70] cursor-pointer"
+                        className="text-sm font-semibold text-[#0B3F3A] hover:text-[#0B3F3A] cursor-pointer"
                       >
                         {entry.patientName}
                       </button>
@@ -193,8 +193,8 @@ export function WaitlistView({ onOpenPatient }: Props) {
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#5C6B82]">
-                      <span className="font-medium text-[#22304A]">{entry.serviceName}</span>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#4E615C]">
+                      <span className="font-medium text-[#0B3F3A]">{entry.serviceName}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{formatArabicDate(entry.preferredDate)}</span>
                       <span aria-hidden="true">·</span>
@@ -219,7 +219,7 @@ export function WaitlistView({ onOpenPatient }: Props) {
                         <button
                           type="button"
                           onClick={() => updateWaitlistStatus(entry.id, 'notified')}
-                          className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E5EAF0] bg-white px-3 text-xs text-[#5C6B82] hover:bg-[#FAFBFC] hover:text-[#22304A] cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 rosa-leaf-sm border border-[#E2E7DC] bg-white px-3 text-xs text-[#4E615C] hover:bg-[#F8F9F4] hover:text-[#0B3F3A] cursor-pointer"
                         >
                           <Bell className="h-3.5 w-3.5" />
                           <span>تم الإبلاغ</span>
@@ -228,7 +228,7 @@ export function WaitlistView({ onOpenPatient }: Props) {
                       <button
                         type="button"
                         onClick={() => setBookingEntry(entry)}
-                        className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#1F7A70] px-3 text-xs font-medium text-white hover:bg-[#186259] cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center gap-1 rosa-leaf-btn bg-[#0B3F3A] px-3 text-xs font-medium text-white hover:bg-[#082F2B] cursor-pointer"
                       >
                         <CalendarPlus className="h-3.5 w-3.5" />
                         <span>تحويل لموعد</span>
@@ -236,7 +236,7 @@ export function WaitlistView({ onOpenPatient }: Props) {
                       <button
                         type="button"
                         onClick={() => updateWaitlistStatus(entry.id, 'cancelled')}
-                        className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E5EAF0] bg-white px-2.5 text-xs text-[#8896AA] hover:text-[#B42318] cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center gap-1 rosa-leaf-sm border border-[#E2E7DC] bg-white px-2.5 text-xs text-[#8896AA] hover:text-[#B42318] cursor-pointer"
                         aria-label="إلغاء الطلب"
                       >
                         <XCircle className="h-3.5 w-3.5" />
@@ -252,14 +252,14 @@ export function WaitlistView({ onOpenPatient }: Props) {
 
       {/* Add to Waitlist Modal */}
       {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#22304A]/40 p-0 sm:items-center sm:p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-lg rounded-t-2xl sm:rounded-xl border border-[#E5EAF0] bg-white p-6 shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E5EAF0] pb-3.5">
-              <h2 className="text-base font-semibold text-[#22304A]">إضافة مريض لقائمة الانتظار</h2>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0B3F3A]/40 p-0 sm:items-center sm:p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rosa-leaf-card border border-[#E2E7DC] bg-white p-6 shadow-sm max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E2E7DC] pb-3.5">
+              <h2 className="text-base font-semibold text-[#0B3F3A]">إضافة مريض لقائمة الانتظار</h2>
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#5C6B82] hover:bg-[#F3F6F9] cursor-pointer"
+                className="flex h-11 w-11 items-center justify-center rosa-leaf-sm text-[#4E615C] hover:bg-[#ECEFE3] cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="h-4 w-4" />
@@ -268,11 +268,11 @@ export function WaitlistView({ onOpenPatient }: Props) {
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">المريض</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">المريض</label>
                 <select
                   value={form.patientId}
                   onChange={(e) => setForm({ ...form, patientId: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
                 >
                   {selectablePatients.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -282,11 +282,11 @@ export function WaitlistView({ onOpenPatient }: Props) {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">الخدمة</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">الخدمة</label>
                 <select
                   value={form.serviceId}
                   onChange={(e) => setForm({ ...form, serviceId: e.target.value })}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
                 >
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -297,20 +297,20 @@ export function WaitlistView({ onOpenPatient }: Props) {
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">التاريخ المفضل</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">التاريخ المفضل</label>
                   <input
                     type="date"
                     value={form.preferredDate}
                     onChange={(e) => setForm({ ...form, preferredDate: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm tabular-nums focus:border-[#1F7A70] focus:outline-none"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm tabular-nums focus:border-[#0B3F3A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">الفترة المفضلة</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">الفترة المفضلة</label>
                   <select
                     value={form.preferredTimeWindow}
                     onChange={(e) => setForm({ ...form, preferredTimeWindow: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
                   >
                     <option value="أي وقت متاح">أي وقت متاح</option>
                     <option value="صباحاً (10:00 – 1:00)">صباحاً (10:00 – 1:00)</option>
@@ -320,11 +320,11 @@ export function WaitlistView({ onOpenPatient }: Props) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">الطبيب / الأخصائي (اختياري)</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">الطبيب / الأخصائي (اختياري)</label>
                   <select
                     value={form.preferredStaffId}
                     onChange={(e) => setForm({ ...form, preferredStaffId: e.target.value })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
                   >
                     <option value="">أي طبيب / أخصائي</option>
                     {clinicalStaff.map((s) => (
@@ -335,11 +335,11 @@ export function WaitlistView({ onOpenPatient }: Props) {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#22304A]">الأولوية</label>
+                  <label className="block text-xs font-medium text-[#0B3F3A]">الأولوية</label>
                   <select
                     value={form.priority}
                     onChange={(e) => setForm({ ...form, priority: e.target.value as WaitlistPriority })}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] bg-white px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
+                    className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] bg-white px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
                   >
                     <option value="normal">عادية</option>
                     <option value="high">عالية</option>
@@ -347,29 +347,29 @@ export function WaitlistView({ onOpenPatient }: Props) {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#22304A]">ملاحظات</label>
+                <label className="block text-xs font-medium text-[#0B3F3A]">ملاحظات</label>
                 <input
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
                   placeholder="مثال: إبلاغ قبلها بساعة على الأقل"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#CFD8E3] px-3 text-sm focus:border-[#1F7A70] focus:outline-none"
+                  className="mt-1 h-10 w-full rosa-leaf-sm border border-[#C3CCC0] px-3 text-sm focus:border-[#0B3F3A] focus:outline-none"
                 />
               </div>
 
               {error && <p className="text-xs font-medium text-[#B42318]">{error}</p>}
 
-              <div className="flex justify-end gap-2 border-t border-[#E5EAF0] pt-4">
+              <div className="flex justify-end gap-2 border-t border-[#E2E7DC] pt-4">
                 <button
                   type="button"
                   onClick={() => setAddOpen(false)}
-                  className="min-h-[40px] rounded-lg border border-[#E5EAF0] px-4 py-2 text-xs text-[#5C6B82] cursor-pointer"
+                  className="min-h-[44px] rosa-leaf-sm border border-[#E2E7DC] px-4 py-2 text-xs text-[#4E615C] cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="min-h-[40px] rounded-lg bg-[#1F7A70] px-5 py-2 text-xs font-medium text-white hover:bg-[#186259] disabled:opacity-60 cursor-pointer"
+                  className="min-h-[44px] rosa-leaf-btn bg-[#0B3F3A] px-5 py-2 text-xs font-medium text-white hover:bg-[#082F2B] disabled:opacity-60 cursor-pointer"
                 >
                   {submitting ? 'جاري الإضافة...' : 'إضافة للقائمة'}
                 </button>
