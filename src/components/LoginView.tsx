@@ -28,6 +28,19 @@ const IS_PRODUCTION_UI =
   import.meta.env.PROD ||
   (typeof window !== 'undefined' && window.location.hostname.includes('ais-pre-'));
 
+/**
+ * Safe in-memory role preview (uses local sample data only, never real Firestore/Auth).
+ * Shown in local dev and AI Studio review previews (ais-dev / ais-pre) on mobile & desktop,
+ * while remaining hidden on any real deployed custom domain.
+ */
+const SHOW_ROLE_PREVIEW =
+  !IS_PRODUCTION_UI ||
+  (typeof window !== 'undefined' &&
+    (window.location.hostname.includes('ais-dev-') ||
+      window.location.hostname.includes('ais-pre-') ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1'));
+
 const FIRESTORE_CONSOLE_URL = IS_PRODUCTION_UI
   ? ''
   : `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data`;
@@ -779,17 +792,17 @@ export function LoginView() {
             </form>
           )}
 
-          {/* Dev-only quick preview access — collapsed by default, strictly hidden in production */}
-          {!IS_PRODUCTION_UI && (
-            <details className="group mt-7 border-t border-[#DCE2D8] pt-5">
-              <summary className="flex min-h-[44px] list-none items-center justify-between gap-2 text-xs font-bold text-[#4E615C] transition-colors duration-150 hover:text-[#0B3F3A] cursor-pointer">
+          {/* Safe local sandbox role preview — visible in dev & AI Studio review previews, hidden on live custom domains */}
+          {SHOW_ROLE_PREVIEW && (
+            <details className="group mt-7 rosa-leaf-sm border border-[#E2E7DC] bg-[#F8F9F4] px-4 py-1">
+              <summary className="flex min-h-[44px] list-none items-center justify-between gap-2 text-xs font-bold text-[#0B3F3A] transition-opacity duration-150 hover:opacity-80 cursor-pointer">
                 <span>{t.login.devPreviewTitle}</span>
                 <ChevronDown
-                  className="h-4 w-4 transition-transform duration-150 group-open:rotate-180"
+                  className="h-4 w-4 shrink-0 text-[#4E615C] transition-transform duration-150 group-open:rotate-180"
                   aria-hidden="true"
                 />
               </summary>
-              <div className="mt-3 space-y-3">
+              <div className="mt-2 pb-3 space-y-3 border-t border-[#E2E7DC] pt-3">
                 <label className="sr-only" htmlFor="rosa-dev-role">
                   {t.login.devRoleLabel}
                 </label>
@@ -797,7 +810,7 @@ export function LoginView() {
                   id="rosa-dev-role"
                   value={selectedRole}
                   onChange={(e) => setSelectedRole(e.target.value as Role)}
-                  className="rosa-leaf-sm min-h-[44px] w-full border border-[#C3CCC0] bg-[#F8F9F4] px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none"
+                  className="rosa-leaf-sm min-h-[44px] w-full border border-[#C3CCC0] bg-white px-3 text-sm text-[#0B3F3A] focus:border-[#0B3F3A] focus:outline-none"
                 >
                   {ROLE_LIST.map((role) => (
                     <option key={role.key} value={role.key}>
